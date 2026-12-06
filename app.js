@@ -441,7 +441,7 @@
         return `
           <article class="noir-card" data-open-art="${esc(art.id)}">
             <div class="noir-card-media">
-              <img src="${esc(art.image)}" alt="${esc(art.title)}" loading="lazy" />
+              <img src="${esc(art.image)}" alt="${esc(art.title)}" decoding="async" />
             </div>
             <div class="noir-card-meta">
               <div>
@@ -649,7 +649,7 @@
       html += `
         <div class="wall-slot" id="slot-${esc(art.id)}" style="padding-bottom: ${Math.max(14, bottomOffset - captionSpace)}px;">
           <div class="wall-painting" data-open-art="${esc(art.id)}" style="width: ${wPx}px; height: ${hPx}px;">
-            <img src="${esc(art.image)}" alt="${esc(art.title)} (${esc(art.dimLabel)})" loading="lazy" />
+            <img src="${esc(art.image)}" alt="${esc(art.title)} (${esc(art.dimLabel)})" decoding="async" />
           </div>
           <div class="wall-caption" data-open-art="${esc(art.id)}">
             <div class="wall-caption-title">${esc(art.title)}</div>
@@ -708,7 +708,7 @@
         return `
           <article class="lot-row">
             <div class="lot-thumb" data-open-art="${esc(art.id)}">
-              <img src="${esc(art.image)}" alt="${esc(art.title)}" loading="lazy" />
+              <img src="${esc(art.image)}" alt="${esc(art.title)}" decoding="async" />
             </div>
             <div class="lot-body">
               <div>
@@ -758,7 +758,7 @@
         (item) => `
         <article class="ig-tile ${item.code === state.activeIgCode ? "active" : ""}" data-ig="${esc(item.code)}">
           <div class="ig-tile-img">
-            <img src="${esc(item.cover)}" alt="${esc(item.title)}" loading="lazy" />
+            <img src="${esc(item.cover)}" alt="${esc(item.title)}" decoding="async" />
             ${item.type === "reel" ? '<span class="ig-play-glyph">▶ REEL</span>' : ""}
           </div>
           <div class="ig-tile-meta">
