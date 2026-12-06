@@ -1454,7 +1454,12 @@
   }
 
   async function sendFormSubmit(recipientEmail, payload) {
-    const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`;
+    const normalizedEmail = String(recipientEmail || "").trim().toLowerCase();
+    const target =
+      normalizedEmail === "zimmerstimmung@gmail.com"
+        ? "a59f8336da8e939a11a2c2bdd14d089e"
+        : encodeURIComponent(recipientEmail);
+    const endpoint = `https://formsubmit.co/ajax/${target}`;
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
     try {
