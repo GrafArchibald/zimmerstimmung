@@ -32,12 +32,12 @@
 
       <h1 id="pinGateTitle" class="pin-heading">Zugang.</h1>
       <p class="pin-sub mono">
-        Standard-PIN: 2026 — in den Einstellungen änderbar
+        Geschützter Bereich — bitte Zugangscode eingeben
       </p>
 
       <form id="pinForm" class="pin-form" autocomplete="off">
         <div class="field">
-          <label for="pinInput">PIN eingeben</label>
+          <label for="pinInput">Zugangscode eingeben</label>
           <input
             id="pinInput"
             type="password"
@@ -48,7 +48,7 @@
           />
         </div>
         <div id="pinError" class="pin-error mono" role="alert" aria-live="polite"></div>
-        <button type="submit" class="action-btn full-width">Entsperren →</button>
+        <button id="pinSubmitBtn" type="submit" class="action-btn full-width">Entsperren →</button>
       </form>
 
       <div class="pin-footer">
@@ -83,8 +83,9 @@
 
         <div class="admin-top-actions">
           <span id="saveStateBadge" class="mono save-state">Synchron</span>
-          <button id="topSaveBtn" class="action-btn" type="button">Speichern (Live-Vorschau)</button>
-          <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost">Website ansehen ↗</a>
+          <button id="topSaveBtn" class="action-btn" type="button">Speichern</button>
+          <button id="topPublishBtn" class="action-btn publish-accent" type="button" hidden>Speichern &amp; Live veröffentlichen</button>
+          <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost preview-link">Website ansehen ↗</a>
         </div>
       </div>
     </header>
@@ -194,7 +195,7 @@
 
                 <div class="field">
                   <label for="editPrice">Preis (€) — leer = Preis auf Anfrage</label>
-                  <input id="editPrice" type="number" min="0" step="10" placeholder="Preis auf Anfrage" />
+                  <input id="editPrice" type="number" min="0" step="1" placeholder="Preis auf Anfrage" />
                 </div>
 
                 <div class="field full">
@@ -450,16 +451,17 @@
           <!-- 1. Local Live Preview -->
           <div class="cms-block">
             <div class="cms-block-head">
-              <span class="mono dim">01 / LIVE-VORSCHAU</span>
+              <span class="mono dim">01 / LOKALE VORSCHAU (NUR DIESER BROWSER)</span>
               <h2 class="cms-block-title">Lokal speichern &amp; testen</h2>
             </div>
             <p class="block-copy">
-              Speichert alle Änderungen sofort im Browser-Speicher (<code>zimmerstimmung_cms_v1</code>). Öffne danach die Website, um alle Texte, Preise und Bilder direkt live zu prüfen.
+              Speichert alle Änderungen lokal in diesem Browser (<code>zimmerstimmung_cms_v1</code>) für deine sofortige Vorschau. <strong>Hinweis:</strong> Für Besucher auf <code>zimmerstimmung.de</code> (und andere Geräte) müssen Änderungen anschließend über <strong>GitHub Live-Publish (03)</strong> oder <strong>data.js Export (02)</strong> veröffentlicht werden.
             </p>
             <div id="storageStats" class="mono dim storage-stat-line">Speicherverbrauch: —</div>
+            <div id="saveSyncDetails" class="mono dim sync-meta-line">Status: Noch nicht lokal gespeichert</div>
             <div class="btn-row">
-              <button id="publishSaveBtn" class="action-btn" type="button">Speichern (Live-Vorschau)</button>
-              <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost">Website ansehen ↗</a>
+              <button id="publishSaveBtn" class="action-btn" type="button">Lokal speichern (Vorschau)</button>
+              <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost preview-link">Website ansehen ↗</a>
             </div>
           </div>
 
@@ -491,12 +493,12 @@
             <form id="githubPublishForm" class="form-grid">
               <div class="field">
                 <label for="ghOwner">GitHub Benutzername / Owner</label>
-                <input id="ghOwner" type="text" placeholder="z. B. paulinehuettner" required />
+                <input id="ghOwner" type="text" value="GrafArchibald" placeholder="GrafArchibald" required />
               </div>
 
               <div class="field">
                 <label for="ghRepo">Repository-Name</label>
-                <input id="ghRepo" type="text" placeholder="z. B. zimmerstimmung" required />
+                <input id="ghRepo" type="text" value="zimmerstimmung" placeholder="zimmerstimmung" required />
               </div>
 
               <div class="field">
@@ -510,21 +512,22 @@
               </div>
 
               <div class="field full">
-                <label for="ghToken">GitHub Personal Access Token (Contents: Read &amp; Write)</label>
+                <label for="ghToken">GitHub Fine-Grained Token (Contents: Read &amp; Write)</label>
                 <input id="ghToken" type="password" placeholder="github_pat_... oder ghp_..." autocomplete="off" required />
+                <span class="mono dim small-note">Standardmäßig wird der Token nur für diese Sitzung (sessionStorage) gehalten.</span>
               </div>
 
               <div class="field full">
                 <label class="inline-check" for="ghRemember">
                   <input id="ghRemember" type="checkbox" class="swiss-checkbox" />
-                  <span class="mono">GitHub-Einstellungen inkl. Token lokal in diesem Browser merken</span>
+                  <span class="mono">Token dauerhaft lokal in diesem Browser speichern (nur auf eigenem Gerät aktivieren)</span>
                 </label>
               </div>
 
               <div class="field full">
                 <div class="btn-row">
-                  <button id="ghPublishBtn" type="submit" class="action-btn">Direkt auf GitHub veröffentlichen →</button>
-                  <button id="ghSaveCfgBtn" type="button" class="action-btn ghost">Einstellungen merken</button>
+                  <button id="ghPublishBtn" type="submit" class="action-btn">Speichern &amp; Live veröffentlichen →</button>
+                  <button id="ghSaveCfgBtn" type="button" class="action-btn ghost">GitHub-Zugang merken</button>
                 </div>
               </div>
             </form>
@@ -536,24 +539,28 @@
           <div class="cms-block">
             <div class="cms-block-head">
               <span class="mono dim">04 / SICHERHEIT</span>
-              <h2 class="cms-block-title">Admin-PIN ändern</h2>
+              <h2 class="cms-block-title">Admin-Zugangscode ändern</h2>
             </div>
+            <p class="block-copy">
+              Der Zugangscode wird ausschließlich als gesalzener SHA-256-Hash gespeichert (niemals im Klartext). Änderungen gelten sofort lokal und werden beim nächsten GitHub-Publish / <code>data.js</code>-Export auf alle Geräte übernommen.
+            </p>
 
             <form id="changePinForm" class="form-grid single">
               <div class="field">
-                <label for="pinCurrent">Aktueller PIN</label>
+                <label for="pinCurrent">Aktueller Zugangscode</label>
                 <input id="pinCurrent" type="password" inputmode="numeric" required />
               </div>
               <div class="field">
-                <label for="pinNew">Neuer PIN (mind. 4 Zeichen)</label>
+                <label for="pinNew">Neuer Zugangscode (mind. 4 Zeichen)</label>
                 <input id="pinNew" type="password" inputmode="numeric" minlength="4" required />
               </div>
               <div class="field">
-                <label for="pinConfirm">Neuen PIN bestätigen</label>
+                <label for="pinConfirm">Neuen Zugangscode bestätigen</label>
                 <input id="pinConfirm" type="password" inputmode="numeric" minlength="4" required />
               </div>
+              <div id="pinChangeStatus" class="pin-change-status mono" role="status" aria-live="polite" hidden></div>
               <div class="btn-row">
-                <button type="submit" class="action-btn">PIN aktualisieren</button>
+                <button type="submit" class="action-btn">Zugangscode aktualisieren</button>
                 <button id="lockAdminBtn" type="button" class="action-btn ghost">Admin sperren</button>
               </div>
             </form>
@@ -637,7 +644,7 @@
 
         <div class="field full">
           <label for="newArtPrice">Preis (€) — leer lassen für „Preis auf Anfrage“</label>
-          <input id="newArtPrice" type="number" min="0" step="10" placeholder="Preis auf Anfrage" />
+          <input id="newArtPrice" type="number" min="0" step="1" placeholder="Preis auf Anfrage" />
         </div>
 
         <div class="field full">

@@ -4,6 +4,9 @@
 // ==========================================================================
 
 window.ZIMMER_DATA = {
+  // Salted SHA-256 hash of Admin PIN (change immediately in admin.html -> Veröffentlichen -> Sicherheit)
+  adminPinHash: "sha256:zs26a9f4c1e8b3d705:2f0089b2341489b6650d43b4ff69c4a53a473424e2e9f6f7f2f8deedbc83cfca",
+
   artist: {
     name: "Pauline Huettner",
     monogram: "PH",

@@ -176,6 +176,18 @@ code {
   color: var(--bg);
 }
 
+.action-btn.publish-accent {
+  background: var(--ok);
+  color: var(--bg);
+  border-color: var(--ok);
+}
+
+.action-btn.publish-accent:hover {
+  background: transparent;
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
 .action-btn.full-width {
   width: 100%;
 }
@@ -418,14 +430,22 @@ code {
 }
 
 .save-state {
-  color: var(--ok);
+  color: var(--ink-dim);
   white-space: nowrap;
   font-size: 0.66rem;
   padding-right: 0.25rem;
 }
 
-.save-state.dirty {
+.save-state.saved {
   color: #e6c677;
+}
+
+.save-state.live {
+  color: var(--ok);
+}
+
+.save-state.dirty {
+  color: var(--danger);
 }
 
 /* ==========================================================================
@@ -1009,9 +1029,37 @@ code {
 
 .storage-stat-line {
   padding: 0.65rem 0;
-  margin-bottom: 1.25rem;
+  margin-bottom: 0.5rem;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+}
+
+.storage-stat-line.warn {
+  color: var(--danger);
+  border-color: rgba(217, 93, 84, 0.5);
+}
+
+.sync-meta-line {
+  padding-bottom: 0.85rem;
+  margin-bottom: 1rem;
+  line-height: 1.5;
+}
+
+.pin-change-status {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  line-height: 1.5;
+}
+
+.pin-change-status.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.pin-change-status.error {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .manifesto-paragraphs-grid {

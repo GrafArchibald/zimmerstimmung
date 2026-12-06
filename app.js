@@ -15,6 +15,30 @@
       .replace(/'/g, "&#39;");
   }
 
+  function safeUrl(url, fallback) {
+    const fb = fallback || "#";
+    if (typeof url !== "string") return fb;
+    const trimmed = url.trim();
+    if (!trimmed) return fb;
+    if (/^(https?:|mailto:)/i.test(trimmed)) return trimmed;
+    if (/^(\/|\.\.?\/|assets\/)/i.test(trimmed) && !/^\/\//.test(trimmed)) return trimmed;
+    return fb;
+  }
+
+  function safeImageSrc(src) {
+    if (typeof src !== "string") return "";
+    const trimmed = src.trim();
+    if (!trimmed) return "";
+    if (/^data:image\/(jpeg|jpg|png|webp|gif|avif);base64,/i.test(trimmed)) return trimmed;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^\/\//.test(trimmed)) return trimmed;
+    return "";
+  }
+
+  function isValidIgCode(code) {
+    return typeof code === "string" && /^[A-Za-z0-9_-]{4,40}$/.test(code.trim());
+  }
+
   function normalizeArtwork(art, index) {
     const w = Number(art.widthCm) || 60;
     const h = Number(art.heightCm) || 80;
@@ -51,21 +75,27 @@
       if (raw) {
         const saved = JSON.parse(raw);
         if (saved && typeof saved === "object") {
-          if (saved.artist && typeof saved.artist === "object") {
-            base.artist = Object.assign({}, base.artist, saved.artist);
-          }
-          if (saved.texts && typeof saved.texts === "object") {
-            const mergedTexts = Object.assign({}, base.texts, saved.texts);
-            if (Array.isArray(saved.texts.manifestoParagraphs)) {
-              mergedTexts.manifestoParagraphs = saved.texts.manifestoParagraphs.slice();
+          const baseTs = base.updatedAt ? Date.parse(base.updatedAt) : NaN;
+          const savedTs = saved.updatedAt ? Date.parse(saved.updatedAt) : NaN;
+          const savedIsStale = Number.isFinite(baseTs) && Number.isFinite(savedTs) && baseTs > savedTs;
+
+          if (!savedIsStale) {
+            if (saved.artist && typeof saved.artist === "object") {
+              base.artist = Object.assign({}, base.artist, saved.artist);
             }
-            base.texts = mergedTexts;
-          }
-          if (Array.isArray(saved.artworks)) {
-            base.artworks = saved.artworks.map(normalizeArtwork);
-          }
-          if (Array.isArray(saved.instagramItems)) {
-            base.instagramItems = saved.instagramItems.slice();
+            if (saved.texts && typeof saved.texts === "object") {
+              const mergedTexts = Object.assign({}, base.texts, saved.texts);
+              if (Array.isArray(saved.texts.manifestoParagraphs)) {
+                mergedTexts.manifestoParagraphs = saved.texts.manifestoParagraphs.slice();
+              }
+              base.texts = mergedTexts;
+            }
+            if (Array.isArray(saved.artworks)) {
+              base.artworks = saved.artworks.map(normalizeArtwork);
+            }
+            if (Array.isArray(saved.instagramItems)) {
+              base.instagramItems = saved.instagramItems.slice();
+            }
           }
         }
       }
@@ -206,7 +236,7 @@
     const setElHref = (id, href, text) => {
       const el = document.getElementById(id);
       if (!el) return;
-      el.href = href;
+      el.href = safeUrl(href, "#");
       if (text !== undefined) el.textContent = text;
     };
 
@@ -233,7 +263,8 @@
     // Portrait
     const portraitEl = document.getElementById("atelierPortraitImg");
     if (portraitEl && artist.portrait) {
-      portraitEl.src = artist.portrait;
+      const safePortrait = safeImageSrc(artist.portrait);
+      if (safePortrait) portraitEl.src = safePortrait;
       portraitEl.alt = artistName;
     }
 
@@ -252,12 +283,18 @@
     const heroArt = DATA.artworks[0];
     const heroBox = document.getElementById("heroStageBox");
     const heroImg = document.getElementById("heroStageImg");
+    const heroCaptionBar = document.querySelector(".hero-caption-bar");
     if (heroArt && heroBox && heroImg) {
+      heroBox.style.display = "";
+      if (heroCaptionBar) heroCaptionBar.style.display = "";
       heroBox.dataset.openArt = heroArt.id;
-      heroImg.src = heroArt.image;
+      heroImg.src = safeImageSrc(heroArt.image);
       heroImg.alt = `${heroArt.title} — ${heroArt.medium}, ${heroArt.dimLabel}`;
       setElText("heroCaptionLeft", `${heroArt.num} / ${heroArt.title} — ${heroArt.medium}`);
       setElText("heroCaptionRight", heroArt.dimLabel);
+    } else if (heroBox) {
+      heroBox.style.display = "none";
+      if (heroCaptionBar) heroCaptionBar.style.display = "none";
     }
 
     // Update filter tab counts dynamically
@@ -406,6 +443,16 @@
     setMobileMenuOpen(!nav.classList.contains("open"));
   });
 
+  const headerBrand = document.getElementById("headerBrand");
+  if (headerBrand) {
+    headerBrand.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        switchView(headerBrand.dataset.nav || "start");
+      }
+    });
+  }
+
   // Hidden Admin CMS Trigger: triple-click on "©2026 zimmerstimmung" in footer
   (function initSecretAdminTrigger() {
     const trigger = document.getElementById("secretAdminTrigger");
@@ -435,13 +482,18 @@
       state.catalogFilter === "all" ? true : a.category === state.catalogFilter
     );
 
+    if (!items.length) {
+      grid.innerHTML = `<div class="empty-state mono">Aktuell keine Werke in dieser Kategorie.</div>`;
+      return;
+    }
+
     grid.innerHTML = items
       .map((art) => {
         const avail = getArtworkAvailability(art, state.inquiredIds.has(art.id));
         return `
           <article class="noir-card" data-open-art="${esc(art.id)}">
             <div class="noir-card-media">
-              <img src="${esc(art.image)}" alt="${esc(art.title)}" decoding="async" />
+              <img src="${esc(safeImageSrc(art.image))}" alt="${esc(art.title)}" loading="lazy" decoding="async" />
             </div>
             <div class="noir-card-meta">
               <div>
@@ -604,9 +656,31 @@
       if (e.key === "ArrowLeft") scroller.scrollBy({ left: -340, behavior: "smooth" });
     });
 
-    // Re-scale cleanly on window resize so tallest painting always fits comfortably
+    // Re-scale cleanly on meaningful viewport resize, preserving scroll position
+    let lastResizeW = window.innerWidth;
+    let lastResizeH = scroller.clientHeight;
+    let resizeTimer = null;
     window.addEventListener("resize", () => {
-      if (state.view === "ausstellung") renderExhibition();
+      if (state.view !== "ausstellung") return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const curW = window.innerWidth;
+        const curH = scroller.clientHeight;
+        if (Math.abs(curW - lastResizeW) <= 24 && Math.abs(curH - lastResizeH) <= 24) {
+          updateExhibitionProgress();
+          return;
+        }
+        const prevMax = Math.max(1, scroller.scrollWidth - scroller.clientWidth);
+        const scrollRatio = scroller.scrollLeft / prevMax;
+        lastResizeW = curW;
+        lastResizeH = curH;
+        renderExhibition();
+        requestAnimationFrame(() => {
+          const nextMax = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+          scroller.scrollLeft = scrollRatio * nextMax;
+          updateExhibitionProgress();
+        });
+      }, 160);
     });
   }
 
@@ -618,6 +692,7 @@
     const isMobile = window.innerWidth <= 760;
     const floorH = isMobile ? 44 : 60;
     const availWallH = Math.max(isMobile ? 310 : 420, scroller.clientHeight - floorH);
+    const captionSpace = isMobile ? 44 : 50;
 
     // Find tallest artwork height in cm (at least 100cm baseline so proportions remain consistent)
     const maxHeightCm = Math.max(
@@ -626,7 +701,9 @@
     );
     const minPxPerCm = isMobile ? 1.55 : 2.1;
     const maxPxPerCm = isMobile ? 2.35 : 3.05;
-    const pxPerCm = Math.min(maxPxPerCm, Math.max(minPxPerCm, (availWallH * 0.54) / maxHeightCm));
+    const idealPxPerCm = Math.min(maxPxPerCm, Math.max(minPxPerCm, (availWallH * 0.54) / maxHeightCm));
+    const maxFitPxPerCm = Math.max(0.5, (availWallH - captionSpace - 48) / maxHeightCm);
+    const pxPerCm = Math.min(idealPxPerCm, maxFitPxPerCm);
     const centerLineFromFloor = Math.round(availWallH * 0.53);
 
     const count = DATA.artworks.length;
@@ -643,13 +720,12 @@
     DATA.artworks.forEach((art) => {
       const wPx = Math.round(art.widthCm * pxPerCm);
       const hPx = Math.round(art.heightCm * pxPerCm);
-      const captionSpace = isMobile ? 44 : 50;
       const bottomOffset = Math.max(captionSpace + 14, Math.round(centerLineFromFloor - hPx / 2));
 
       html += `
         <div class="wall-slot" id="slot-${esc(art.id)}" style="padding-bottom: ${Math.max(14, bottomOffset - captionSpace)}px;">
           <div class="wall-painting" data-open-art="${esc(art.id)}" style="width: ${wPx}px; height: ${hPx}px;">
-            <img src="${esc(art.image)}" alt="${esc(art.title)} (${esc(art.dimLabel)})" decoding="async" />
+            <img src="${esc(safeImageSrc(art.image))}" alt="${esc(art.title)} (${esc(art.dimLabel)})" decoding="async" />
           </div>
           <div class="wall-caption" data-open-art="${esc(art.id)}">
             <div class="wall-caption-title">${esc(art.title)}</div>
@@ -708,7 +784,7 @@
         return `
           <article class="lot-row">
             <div class="lot-thumb" data-open-art="${esc(art.id)}">
-              <img src="${esc(art.image)}" alt="${esc(art.title)}" decoding="async" />
+              <img src="${esc(safeImageSrc(art.image))}" alt="${esc(art.title)}" loading="lazy" decoding="async" />
             </div>
             <div class="lot-body">
               <div>
@@ -753,12 +829,17 @@
       state.exploreFilter === "all" ? true : item.type === state.exploreFilter
     );
 
+    if (!items.length) {
+      grid.innerHTML = `<div class="empty-state mono">Aktuell keine Beiträge in dieser Ansicht.</div>`;
+      return;
+    }
+
     grid.innerHTML = items
       .map(
         (item) => `
         <article class="ig-tile ${item.code === state.activeIgCode ? "active" : ""}" data-ig="${esc(item.code)}">
           <div class="ig-tile-img">
-            <img src="${esc(item.cover)}" alt="${esc(item.title)}" decoding="async" />
+            <img src="${esc(safeImageSrc(item.cover))}" alt="${esc(item.title)}" loading="lazy" decoding="async" />
             ${item.type === "reel" ? '<span class="ig-play-glyph">▶ REEL</span>' : ""}
           </div>
           <div class="ig-tile-meta">
@@ -773,12 +854,24 @@
 
   function loadIgEmbed(code) {
     const item = DATA.instagramItems.find((i) => i.code === code) || DATA.instagramItems[0];
-    if (!item) return;
+    const container = document.getElementById("igFrameContainer");
+    if (!item) {
+      document.getElementById("stageTitle").textContent = "Explore";
+      document.getElementById("stageDate").textContent = "";
+      document.getElementById("stageJumpArt").style.display = "none";
+      if (container) {
+        container.innerHTML = `<div class="empty-state mono" style="border:none;">Keine Instagram-Beiträge vorhanden.</div>`;
+      }
+      return;
+    }
     state.activeIgCode = item.code;
 
     document.getElementById("stageTitle").textContent = item.title;
     document.getElementById("stageDate").textContent = item.date;
-    document.getElementById("stageIgLink").href = item.url;
+    document.getElementById("stageIgLink").href = safeUrl(
+      item.url,
+      (DATA.artist && DATA.artist.instagramUrl) || "https://www.instagram.com/zimmerstimmung/"
+    );
     const jumpBtn = document.getElementById("stageJumpArt");
     if (item.relatedArtworkId && getArtwork(item.relatedArtworkId)) {
       jumpBtn.style.display = "";
@@ -787,9 +880,13 @@
       jumpBtn.style.display = "none";
     }
 
-    const path = item.type === "reel" ? `reel/${item.code}/embed/` : `p/${item.code}/embed/`;
-    const container = document.getElementById("igFrameContainer");
-    container.innerHTML = `<iframe src="https://www.instagram.com/${esc(path)}" title="${esc(item.title)}" allowfullscreen="true" scrolling="yes" loading="lazy"></iframe>`;
+    if (isValidIgCode(item.code)) {
+      const cleanCode = item.code.trim();
+      const path = item.type === "reel" ? `reel/${cleanCode}/embed/` : `p/${cleanCode}/embed/`;
+      container.innerHTML = `<iframe src="https://www.instagram.com/${esc(path)}" title="${esc(item.title)}" allowfullscreen="true" scrolling="yes" loading="lazy"></iframe>`;
+    } else {
+      container.innerHTML = `<div class="empty-state mono" style="border:none;">Vorschau nicht verfügbar — direkt auf Instagram öffnen.</div>`;
+    }
     renderExploreGrid();
   }
 
@@ -884,7 +981,7 @@
     setFullscreenZoom(false);
 
     const img = document.getElementById("fsImg");
-    img.src = art.image;
+    img.src = safeImageSrc(art.image);
     img.alt = `${art.title} — ${art.dimLabel}`;
 
     const numDisplay = String(idx + 1).padStart(2, "0");
@@ -1003,7 +1100,7 @@
 
     const avail = getArtworkAvailability(art, state.inquiredIds.has(art.id));
 
-    document.getElementById("artModalImg").src = art.image;
+    document.getElementById("artModalImg").src = safeImageSrc(art.image);
     document.getElementById("artModalImg").alt = art.title;
     document.getElementById("artModalLot").textContent = `${art.lot} · ${art.num}/${DATA.artworks.length}`;
     document.getElementById("artModalTitle").textContent = art.title;
@@ -1080,28 +1177,62 @@
     document.getElementById("bidModal").classList.add("open");
   }
 
+  async function copyTextToClipboard(text, successMsg) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+        return;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (ok) {
+        showToast(successMsg);
+        return;
+      }
+    } catch (_) {}
+    showToast("Kopieren nicht möglich — bitte E-Mail-Link nutzen");
+  }
+
   async function sendFormSubmit(recipientEmail, payload) {
     const endpoint = `https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`;
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify(payload)
-    });
-    let result = null;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
     try {
-      result = await response.json();
-    } catch (_) {}
-    if (!response.ok || (result && String(result.success) === "false")) {
-      throw new Error((result && result.message) || `HTTP ${response.status}`);
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined
+      });
+      let result = null;
+      try {
+        result = await response.json();
+      } catch (_) {}
+      if (!response.ok || (result && String(result.success) === "false")) {
+        throw new Error((result && result.message) || `HTTP ${response.status}`);
+      }
+      return result;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
-    return result;
   }
 
   document.getElementById("bidForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const form = e.currentTarget;
     const art = getArtwork(document.getElementById("bidArtworkId").value);
     if (!art) return;
 
@@ -1111,6 +1242,25 @@
     const email = document.getElementById("bidEmail").value.trim();
     const note = document.getElementById("bidNote").value.trim();
     const recipientEmail = (DATA.artist && DATA.artist.email) || "zimmerstimmung@gmail.com";
+
+    if (!name) {
+      showToast("Bitte gib deinen Namen an");
+      document.getElementById("bidName").focus();
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast("Bitte gib eine gültige E-Mail-Adresse an");
+      document.getElementById("bidEmail").focus();
+      return;
+    }
+    if (amountVal) {
+      const parsedAmount = Number(amountVal);
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 1) {
+        showToast("Bitte gib einen gültigen Gebotsbetrag ein");
+        document.getElementById("bidAmount").focus();
+        return;
+      }
+    }
 
     const priceFormatted = formatPrice(art.price);
     const bidDisplay = amountVal ? `€ ${Number(amountVal).toLocaleString("de-DE")}` : "";
@@ -1137,10 +1287,7 @@
     const copyBtn = document.getElementById("bidCopy");
 
     mailtoLink.href = mailtoHref;
-    copyBtn.onclick = () => {
-      navigator.clipboard?.writeText(body);
-      showToast("Anfragetext kopiert");
-    };
+    copyBtn.onclick = () => copyTextToClipboard(body, "Anfragetext kopiert");
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Wird gesendet …";
@@ -1161,6 +1308,8 @@
     try {
       await sendFormSubmit(recipientEmail, payload);
       state.inquiredIds.add(art.id);
+      form.reset();
+      document.getElementById("bidArtworkId").value = art.id;
       if (state.view === "auktion") renderAuction();
 
       confirmText.style.color = "var(--ink)";
@@ -1192,6 +1341,22 @@
     const msg = document.getElementById("cMsg").value.trim();
     const recipientEmail = (DATA.artist && DATA.artist.email) || "zimmerstimmung@gmail.com";
 
+    if (!name) {
+      showToast("Bitte gib deinen Namen an");
+      document.getElementById("cName").focus();
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast("Bitte gib eine gültige E-Mail-Adresse an");
+      document.getElementById("cEmail").focus();
+      return;
+    }
+    if (!msg) {
+      showToast("Bitte gib eine Nachricht ein");
+      document.getElementById("cMsg").focus();
+      return;
+    }
+
     const subject = "Kontakt-Anfrage zimmerstimmung.de";
     const body = `Hallo Pauline,\n\n${msg}\n\nName: ${name}\nE-Mail: ${email}`;
     const mailtoHref = `mailto:${recipientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -1203,10 +1368,7 @@
     const copyBtn = document.getElementById("contactCopy");
 
     mailtoLink.href = mailtoHref;
-    copyBtn.onclick = () => {
-      navigator.clipboard?.writeText(body);
-      showToast("Nachrichtentext kopiert");
-    };
+    copyBtn.onclick = () => copyTextToClipboard(body, "Nachrichtentext kopiert");
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Wird gesendet …";

@@ -1,7 +1,7 @@
 /* ==========================================================================
    ZIMMERSTIMMUNG — Admin CMS Controller
    Shared Schema Key: localStorage["zimmerstimmung_cms_v1"]
-   PIN Key:           localStorage["zimmerstimmung_admin_pin"] (default "2026")
+   PIN Hash Key:      localStorage["zimmerstimmung_admin_pin_hash"] (salted SHA-256)
    Session Key:       sessionStorage["zimmerstimmung_admin_auth"]
    ========================================================================== */
 
@@ -9,15 +9,33 @@
   "use strict";
 
   const CMS_STORAGE_KEY = "zimmerstimmung_cms_v1";
-  const PIN_STORAGE_KEY = "zimmerstimmung_admin_pin";
+  const PIN_HASH_STORAGE_KEY = "zimmerstimmung_admin_pin_hash";
+  const LEGACY_PIN_STORAGE_KEY = "zimmerstimmung_admin_pin";
+  const LOCKOUT_STORAGE_KEY = "zimmerstimmung_admin_lockout";
   const SESSION_AUTH_KEY = "zimmerstimmung_admin_auth";
   const GH_CONFIG_KEY = "zimmerstimmung_github_cfg";
-  const DEFAULT_PIN = "2026";
+  const GH_SESSION_TOKEN_KEY = "zimmerstimmung_github_token_session";
+  const SYNC_META_KEY = "zimmerstimmung_sync_meta";
+
+  // Default GitHub repo coordinates (owner/repo/branch prefilled for 1-click publish)
+  const DEFAULT_GH_OWNER = "GrafArchibald";
+  const DEFAULT_GH_REPO = "zimmerstimmung";
+  const DEFAULT_GH_BRANCH = "main";
+
+  // Salted SHA-256 hash of initial setup passcode (no plaintext stored anywhere)
+  const DEFAULT_PIN_HASH =
+    "sha256:zs26a9f4c1e8b3d705:2f0089b2341489b6650d43b4ff69c4a53a473424e2e9f6f7f2f8deedbc83cfca";
+
+  const MAX_FAILED_ATTEMPTS = 5;
+  const BASE_LOCKOUT_MS = 30 * 1000;
+  const MAX_LOCKOUT_MS = 10 * 60 * 1000;
+  const STORAGE_WARN_BYTES = 3.5 * 1024 * 1024;
 
   const FALLBACK_TEXTS = {
     heroSubline: "Pauline Huettner · Ölmalerei · München",
     exhibitionNote: "Ausstellung 08.–12.12.26 · Werkstatt Galerie",
-    manifestoQuote: "„Ich male Menschen, die mir nah sind. Freunde, Begegnungen und Momente, die mir etwas bedeuten.“",
+    manifestoQuote:
+      "„Ich male Menschen, die mir nah sind. Freunde, Begegnungen und Momente, die mir etwas bedeuten.“",
     manifestoParagraphs: [
       "Es sind Szenen aus meinem Leben, die ich festhalten möchte – nicht unbedingt, weil sie außergewöhnlich sind, sondern weil sie für mich besonders sind.",
       "Meine Ölbilder entstehen meist auf Grundlage von Fotografien. Doch das Foto ist für mich nur der Ausgangspunkt. Auf der Leinwand entwickle ich daraus meine eigene Interpretation.",
@@ -34,6 +52,9 @@
   let isDirty = false;
   let pendingNewArtImage = "";
   let toastTimer = null;
+  let autoSaveTimer = null;
+  let lockoutInterval = null;
+  let syncMeta = { lastSavedAt: null, lastPublishedAt: null, lastCommitSha: null };
 
   // Helpers
   const $ = (id) => document.getElementById(id);
@@ -44,6 +65,13 @@
 
   function padTwo(n) {
     return String(n).padStart(2, "0");
+  }
+
+  function formatTimeShort(isoStr) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return "";
+    return `${padTwo(d.getHours())}:${padTwo(d.getMinutes())}`;
   }
 
   function formatDimLabel(w, h) {
@@ -58,14 +86,16 @@
   }
 
   function slugify(str) {
-    return String(str || "werk")
-      .toLowerCase()
-      .replace(/ä/g, "ae")
-      .replace(/ö/g, "oe")
-      .replace(/ü/g, "ue")
-      .replace(/ß/g, "ss")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "werk";
+    return (
+      String(str || "werk")
+        .toLowerCase()
+        .replace(/ä/g, "ae")
+        .replace(/ö/g, "oe")
+        .replace(/ü/g, "ue")
+        .replace(/ß/g, "ss")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "werk"
+    );
   }
 
   function showToast(msg) {
@@ -76,7 +106,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
-    }, 2800);
+    }, 3200);
   }
 
   function escapeHtml(str) {
@@ -88,12 +118,267 @@
       .replace(/'/g, "&#039;");
   }
 
+  function safeExternalUrl(url) {
+    const clean = String(url || "").trim();
+    if (/^https?:\/\//i.test(clean)) return clean;
+    return "";
+  }
+
+  function safeImageSrc(src) {
+    const clean = String(src || "").trim();
+    if (!clean) return "";
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(clean)) return clean;
+    if (/^https?:\/\//i.test(clean)) return clean;
+    if (/^(?:\.?\.?\/)?[A-Za-z0-9_./-]+$/.test(clean) && !clean.includes("..")) return clean;
+    return "";
+  }
+
+  function sanitizeCommentLine(str) {
+    return String(str || "Pauline Huettner").replace(/[\r\n]+/g, " ").trim();
+  }
+
+  // ==========================================================================
+  // CRYPTO: SALTED SHA-256 PIN HASHING (Web Crypto API + Pure-JS Fallback)
+  // ==========================================================================
+  function sha256FallbackHex(asciiStr) {
+    const bytes = new TextEncoder().encode(asciiStr);
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    let H0 = 0x6a09e667, H1 = 0xbb67ae85, H2 = 0x3c6ef372, H3 = 0xa54ff53a;
+    let H4 = 0x510e527f, H5 = 0x9b05688c, H6 = 0x1f83d9ab, H7 = 0x5be0cd19;
+
+    const bitLen = bytes.length * 8;
+    const padLen = ((bytes.length + 9 + 63) >> 6) << 6;
+    const padded = new Uint8Array(padLen);
+    padded.set(bytes);
+    padded[bytes.length] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+    view.setUint32(padLen - 4, bitLen >>> 0, false);
+
+    const W = new Uint32Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+    for (let offset = 0; offset < padLen; offset += 64) {
+      for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4, false);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+        const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+        W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+      }
+      let a = H0, b = H1, c = H2, d = H3, e = H4, f = H5, g = H6, h = H7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      H0 = (H0 + a) >>> 0; H1 = (H1 + b) >>> 0; H2 = (H2 + c) >>> 0; H3 = (H3 + d) >>> 0;
+      H4 = (H4 + e) >>> 0; H5 = (H5 + f) >>> 0; H6 = (H6 + g) >>> 0; H7 = (H7 + h) >>> 0;
+    }
+
+    return [H0, H1, H2, H3, H4, H5, H6, H7]
+      .map((n) => n.toString(16).padStart(8, "0"))
+      .join("");
+  }
+
+  async function sha256Hex(str) {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+    return sha256FallbackHex(str);
+  }
+
+  function generateSaltHex(byteLen = 16) {
+    const arr = new Uint8Array(byteLen);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  function isValidPinHash(val) {
+    return typeof val === "string" && /^sha256:[A-Za-z0-9_-]{8,64}:[a-f0-9]{64}$/.test(val);
+  }
+
+  async function hashPinWithSalt(pin, salt) {
+    const cleanSalt = salt || generateSaltHex(16);
+    const digest = await sha256Hex(`${cleanSalt}:${pin}`);
+    return `sha256:${cleanSalt}:${digest}`;
+  }
+
+  function constantTimeEqual(a, b) {
+    if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) {
+      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  async function verifyPinAgainstHash(pin, storedHash) {
+    if (!isValidPinHash(storedHash)) return false;
+    const parts = storedHash.split(":");
+    const salt = parts[1];
+    const expectedHex = parts[2];
+    const actualHex = await sha256Hex(`${salt}:${pin}`);
+    return constantTimeEqual(actualHex, expectedHex);
+  }
+
+  function cleanupLegacyPlaintextPin() {
+    try {
+      if (localStorage.getItem(LEGACY_PIN_STORAGE_KEY) !== null) {
+        localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
+      }
+    } catch (_) {
+      // ignore storage errors
+    }
+  }
+
+  function getEffectivePinHash() {
+    try {
+      const localHash = localStorage.getItem(PIN_HASH_STORAGE_KEY);
+      if (isValidPinHash(localHash)) return localHash;
+    } catch (_) {
+      // ignore
+    }
+
+    if (cmsData && isValidPinHash(cmsData.adminPinHash)) {
+      return cmsData.adminPinHash;
+    }
+
+    try {
+      const rawCms = localStorage.getItem(CMS_STORAGE_KEY);
+      if (rawCms) {
+        const parsed = JSON.parse(rawCms);
+        if (parsed && isValidPinHash(parsed.adminPinHash)) return parsed.adminPinHash;
+      }
+    } catch (_) {
+      // ignore
+    }
+
+    if (window.ZIMMER_DATA && isValidPinHash(window.ZIMMER_DATA.adminPinHash)) {
+      return window.ZIMMER_DATA.adminPinHash;
+    }
+
+    return DEFAULT_PIN_HASH;
+  }
+
+  // ==========================================================================
+  // BRUTE-FORCE BACKOFF / RATE LIMITING
+  // ==========================================================================
+  function getLockoutState() {
+    try {
+      const raw = localStorage.getItem(LOCKOUT_STORAGE_KEY);
+      if (!raw) return { fails: 0, lockUntil: 0, lockouts: 0 };
+      const parsed = JSON.parse(raw);
+      return {
+        fails: Number(parsed.fails) || 0,
+        lockUntil: Number(parsed.lockUntil) || 0,
+        lockouts: Number(parsed.lockouts) || 0
+      };
+    } catch (_) {
+      return { fails: 0, lockUntil: 0, lockouts: 0 };
+    }
+  }
+
+  function saveLockoutState(state) {
+    try {
+      localStorage.setItem(LOCKOUT_STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function resetLockoutState() {
+    try {
+      localStorage.removeItem(LOCKOUT_STORAGE_KEY);
+    } catch (_) {
+      // ignore
+    }
+    if (lockoutInterval) {
+      clearInterval(lockoutInterval);
+      lockoutInterval = null;
+    }
+  }
+
+  function recordFailedAttempt() {
+    const state = getLockoutState();
+    state.fails += 1;
+    if (state.fails >= MAX_FAILED_ATTEMPTS) {
+      const duration = Math.min(BASE_LOCKOUT_MS * Math.pow(2, state.lockouts), MAX_LOCKOUT_MS);
+      state.lockUntil = Date.now() + duration;
+      state.lockouts += 1;
+      state.fails = 0;
+    }
+    saveLockoutState(state);
+    return state;
+  }
+
+  function getRemainingLockoutSeconds() {
+    const state = getLockoutState();
+    const diff = state.lockUntil - Date.now();
+    return diff > 0 ? Math.ceil(diff / 1000) : 0;
+  }
+
+  function startLockoutCountdown(errorEl, submitBtn) {
+    if (lockoutInterval) {
+      clearInterval(lockoutInterval);
+      lockoutInterval = null;
+    }
+    const tick = () => {
+      const secs = getRemainingLockoutSeconds();
+      if (secs > 0) {
+        if (errorEl) {
+          errorEl.textContent = `Zu viele Fehlversuche. Bitte ${secs} Sekunden warten.`;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+      } else {
+        if (submitBtn) submitBtn.disabled = false;
+        if (errorEl && errorEl.textContent.startsWith("Zu viele Fehlversuche")) {
+          errorEl.textContent = "";
+        }
+        clearInterval(lockoutInterval);
+        lockoutInterval = null;
+      }
+    };
+    tick();
+    if (getRemainingLockoutSeconds() > 0) {
+      lockoutInterval = setInterval(tick, 1000);
+    }
+  }
+
+  // ==========================================================================
+  // DATA NORMALIZATION & PERSISTENCE
+  // ==========================================================================
   function normalizeArtwork(art, idx) {
     const widthCm = Number(art.widthCm) || 60;
     const heightCm = Number(art.heightCm) || 80;
     const rawPrice = art.price;
     const price =
-      rawPrice !== null && rawPrice !== undefined && rawPrice !== "" && Number.isFinite(Number(rawPrice))
+      rawPrice !== null &&
+      rawPrice !== undefined &&
+      rawPrice !== "" &&
+      Number.isFinite(Number(rawPrice))
         ? Number(rawPrice)
         : null;
 
@@ -125,11 +410,16 @@
     const base = window.ZIMMER_DATA ? deepClone(window.ZIMMER_DATA) : {};
     const baseArtist = base.artist || {};
     const baseTexts = base.texts || {};
-    const baseParagraphs = Array.isArray(baseTexts.manifestoParagraphs) && baseTexts.manifestoParagraphs.length >= 3
-      ? baseTexts.manifestoParagraphs.slice(0, 3)
-      : FALLBACK_TEXTS.manifestoParagraphs.slice();
+    const baseParagraphs =
+      Array.isArray(baseTexts.manifestoParagraphs) && baseTexts.manifestoParagraphs.length >= 3
+        ? baseTexts.manifestoParagraphs.slice(0, 3)
+        : FALLBACK_TEXTS.manifestoParagraphs.slice();
+
+    const basePinHash = isValidPinHash(base.adminPinHash) ? base.adminPinHash : DEFAULT_PIN_HASH;
 
     return {
+      adminPinHash: basePinHash,
+      updatedAt: base.updatedAt || null,
       artist: {
         name: baseArtist.name || "Pauline Huettner",
         monogram: baseArtist.monogram || "PH",
@@ -154,6 +444,30 @@
     };
   }
 
+  function loadSyncMeta() {
+    try {
+      const raw = localStorage.getItem(SYNC_META_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        syncMeta = {
+          lastSavedAt: parsed.lastSavedAt || null,
+          lastPublishedAt: parsed.lastPublishedAt || null,
+          lastCommitSha: parsed.lastCommitSha || null
+        };
+      }
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function saveSyncMeta() {
+    try {
+      localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta));
+    } catch (_) {
+      // ignore
+    }
+  }
+
   function loadCmsData() {
     const base = buildBaseData();
     try {
@@ -162,7 +476,16 @@
       const saved = JSON.parse(raw);
       if (!saved || typeof saved !== "object") return base;
 
+      const localPinHash = localStorage.getItem(PIN_HASH_STORAGE_KEY);
+      const effectivePinHash = isValidPinHash(localPinHash)
+        ? localPinHash
+        : isValidPinHash(saved.adminPinHash)
+          ? saved.adminPinHash
+          : base.adminPinHash;
+
       const merged = {
+        adminPinHash: effectivePinHash,
+        updatedAt: saved.updatedAt || base.updatedAt,
         artist: Object.assign({}, base.artist, saved.artist || {}),
         texts: Object.assign({}, base.texts, saved.texts || {}),
         artworks: Array.isArray(saved.artworks)
@@ -173,8 +496,13 @@
           : base.instagramItems
       };
 
-      if (!Array.isArray(merged.texts.manifestoParagraphs) || merged.texts.manifestoParagraphs.length < 3) {
-        const savedP = Array.isArray(merged.texts.manifestoParagraphs) ? merged.texts.manifestoParagraphs : [];
+      if (
+        !Array.isArray(merged.texts.manifestoParagraphs) ||
+        merged.texts.manifestoParagraphs.length < 3
+      ) {
+        const savedP = Array.isArray(merged.texts.manifestoParagraphs)
+          ? merged.texts.manifestoParagraphs
+          : [];
         merged.texts.manifestoParagraphs = [
           savedP[0] ?? base.texts.manifestoParagraphs[0],
           savedP[1] ?? base.texts.manifestoParagraphs[1],
@@ -196,42 +524,177 @@
     });
   }
 
-  function setDirty(dirty) {
-    isDirty = dirty;
+  function updateSaveStatusUI() {
     const badge = $("saveStateBadge");
-    if (!badge) return;
-    if (dirty) {
-      badge.textContent = "Ungespeichert";
-      badge.classList.add("dirty");
-    } else {
-      badge.textContent = "Gespeichert";
-      badge.classList.remove("dirty");
+    const detailsEl = $("saveSyncDetails");
+
+    if (badge) {
+      badge.classList.remove("dirty", "saved", "live");
+      if (isDirty) {
+        badge.textContent = "Ungespeichert";
+        badge.classList.add("dirty");
+      } else if (
+        syncMeta.lastPublishedAt &&
+        (!syncMeta.lastSavedAt || syncMeta.lastPublishedAt >= syncMeta.lastSavedAt)
+      ) {
+        badge.textContent = `Live · ${formatTimeShort(syncMeta.lastPublishedAt)}`;
+        badge.classList.add("live");
+      } else if (syncMeta.lastSavedAt) {
+        badge.textContent = `Lokal · ${formatTimeShort(syncMeta.lastSavedAt)}`;
+        badge.classList.add("saved");
+      } else {
+        badge.textContent = "Synchron";
+      }
+    }
+
+    if (detailsEl) {
+      const parts = [];
+      if (syncMeta.lastSavedAt) {
+        parts.push(`Lokal gespeichert: ${formatTimeShort(syncMeta.lastSavedAt)} Uhr (nur Vorschau)`);
+      } else {
+        parts.push("Lokal gespeichert: noch keine lokalen Änderungen");
+      }
+      if (syncMeta.lastPublishedAt) {
+        const shaPart = syncMeta.lastCommitSha ? ` (${syncMeta.lastCommitSha})` : "";
+        parts.push(`Live auf GitHub: ${formatTimeShort(syncMeta.lastPublishedAt)} Uhr${shaPart}`);
+      } else {
+        parts.push("Live auf GitHub: noch nicht über diesen Browser veröffentlicht");
+      }
+      detailsEl.textContent = parts.join(" · ");
     }
   }
 
+  function setDirty(dirty) {
+    isDirty = dirty;
+    updateSaveStatusUI();
+  }
+
+  function captureActiveArtworkFields() {
+    const art = getSelectedArtwork();
+    if (!art || !$("editTitle")) return;
+
+    art.title = $("editTitle").value;
+    art.medium = $("editMedium").value;
+    art.category = $("editCategory").value;
+    art.widthCm = Math.max(1, Number($("editWidthCm").value) || 0);
+    art.heightCm = Math.max(1, Number($("editHeightCm").value) || 0);
+    art.dimLabel = formatDimLabel(art.widthCm, art.heightCm);
+    $("editDimLabel").value = art.dimLabel;
+
+    const rawPrice = $("editPrice").value.trim();
+    art.price = rawPrice === "" ? null : Number(rawPrice);
+    if (art.price !== null && !Number.isFinite(art.price)) art.price = null;
+
+    art.description = $("editDescription").value;
+    art.image = $("editImagePath").value.trim();
+    art.allowBid = $("editAllowBid").checked;
+    art.allowBuy = $("editAllowBuy").checked;
+    art.sold = $("editSold").checked;
+
+    $("editHeading").textContent = art.title || "Ohne Titel";
+    const safeSrc = safeImageSrc(art.image);
+    if ($("editImgPreview").getAttribute("src") !== safeSrc) {
+      $("editImgPreview").src = safeSrc;
+    }
+    updateEditorStatusLine(art);
+  }
+
+  function captureTextsFields() {
+    if (!$("txtHeroSubline")) return;
+    cmsData.texts.heroSubline = $("txtHeroSubline").value;
+    cmsData.texts.exhibitionNote = $("txtExhibitionNote").value;
+    cmsData.texts.auctionSubline = $("txtAuctionSubline").value;
+    cmsData.texts.manifestoQuote = $("txtManifestoQuote").value;
+    cmsData.texts.manifestoParagraphs = [
+      $("txtManifestoP1").value,
+      $("txtManifestoP2").value,
+      $("txtManifestoP3").value
+    ];
+    cmsData.texts.impressumExtra = $("txtImpressumExtra").value;
+
+    cmsData.artist.email = $("artEmail").value.trim();
+    cmsData.artist.phone = $("artPhone").value.trim();
+    cmsData.artist.address = $("artAddress").value.trim();
+    cmsData.artist.instagramHandle = $("artIgHandle").value.trim();
+    cmsData.artist.instagramUrl = $("artIgUrl").value.trim();
+  }
+
+  function captureAllActiveFields() {
+    if (!cmsData) return;
+    captureActiveArtworkFields();
+    captureTextsFields();
+  }
+
+  function scheduleAutoSave() {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      if (cmsData && !$("adminShell").hidden) {
+        saveCmsToLocalStorage(true);
+      }
+    }, 400);
+  }
+
   function saveCmsToLocalStorage(silent) {
+    clearTimeout(autoSaveTimer);
+    if (!cmsData) return false;
+
+    // Capture ALL currently edited DOM fields before persisting
+    captureAllActiveFields();
+
+    const nowIso = new Date().toISOString();
+    cmsData.updatedAt = nowIso;
+    cmsData.adminPinHash = getEffectivePinHash();
+
     try {
       const payload = JSON.stringify(cmsData);
       localStorage.setItem(CMS_STORAGE_KEY, payload);
+
+      // Verify the write actually persisted
+      const verify = localStorage.getItem(CMS_STORAGE_KEY);
+      if (!verify || verify.length !== payload.length) {
+        throw new Error("Speicher-Verifizierung fehlgeschlagen.");
+      }
+
+      syncMeta.lastSavedAt = nowIso;
+      saveSyncMeta();
       setDirty(false);
       updateStorageStats();
       if (!silent) {
-        showToast("Gespeichert — Live-Vorschau ist aktiv");
+        const hasToken = Boolean(getGithubToken());
+        showToast(
+          hasToken
+            ? "Lokal gespeichert (Vorschau) — für Live-Website auf GitHub veröffentlichen"
+            : "Lokal gespeichert — Vorschau in diesem Browser ist aktiv"
+        );
       }
       return true;
     } catch (err) {
       console.error("LocalStorage Fehler:", err);
-      showToast("Fehler: Speicher voll (Bilder ggf. zu groß)");
+      const isQuota =
+        err &&
+        (err.name === "QuotaExceededError" ||
+          err.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+          err.code === 22);
+      showToast(
+        isQuota
+          ? "Fehler: Browser-Speicher voll (QuotaExceededError). Bitte Bilder verkleinern oder direkt auf GitHub veröffentlichen."
+          : "Fehler beim Speichern im Browser-Speicher."
+      );
       return false;
     }
   }
 
   function updateStorageStats() {
     const el = $("storageStats");
-    if (!el) return;
+    if (!el || !cmsData) return;
     const bytes = new Blob([JSON.stringify(cmsData)]).size;
     const kb = (bytes / 1024).toFixed(1);
-    el.textContent = `Aktuelle Datengröße: ${kb} KB (${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Explore-Einträge)`;
+    const mb = (bytes / (1024 * 1024)).toFixed(2);
+    const warn = bytes >= STORAGE_WARN_BYTES;
+    el.classList.toggle("warn", warn);
+    el.textContent = warn
+      ? `Warnung: Datengröße ${mb} MB (nahe Browser-Limit!) · ${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Explore`
+      : `Aktuelle Datengröße: ${kb} KB (${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Explore-Einträge)`;
   }
 
   function updateTabCounts() {
@@ -342,12 +805,8 @@
   }
 
   // ==========================================================================
-  // PIN GATE
+  // PIN GATE (Salted SHA-256 + Rate Limiting + Unconditional Listener)
   // ==========================================================================
-  function getStoredPin() {
-    return localStorage.getItem(PIN_STORAGE_KEY) || DEFAULT_PIN;
-  }
-
   function unlockAdmin() {
     sessionStorage.setItem(SESSION_AUTH_KEY, "1");
     $("pinGate").hidden = true;
@@ -356,37 +815,81 @@
   }
 
   function lockAdmin() {
+    if (isDirty && cmsData) {
+      saveCmsToLocalStorage(true);
+    }
     sessionStorage.removeItem(SESSION_AUTH_KEY);
     $("adminShell").hidden = true;
     $("pinGate").hidden = false;
     $("pinInput").value = "";
     $("pinError").textContent = "";
+    startLockoutCountdown($("pinError"), $("pinSubmitBtn"));
     $("pinInput").focus();
   }
 
   function initPinGate() {
+    cleanupLegacyPlaintextPin();
+
     const form = $("pinForm");
     const input = $("pinInput");
     const errorEl = $("pinError");
+    const submitBtn = $("pinSubmitBtn");
+
+    // ALWAYS bind submit listener first (even if session is currently unlocked,
+    // so locking and unlocking again works without a page reload!)
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const lockSecs = getRemainingLockoutSeconds();
+      if (lockSecs > 0) {
+        startLockoutCountdown(errorEl, submitBtn);
+        return;
+      }
+
+      const entered = input.value.trim();
+      if (!entered) {
+        errorEl.textContent = "Bitte Zugangscode eingeben.";
+        return;
+      }
+
+      submitBtn.disabled = true;
+      try {
+        const expectedHash = getEffectivePinHash();
+        const valid = await verifyPinAgainstHash(entered, expectedHash);
+        if (valid) {
+          resetLockoutState();
+          errorEl.textContent = "";
+          input.value = "";
+          unlockAdmin();
+        } else {
+          const state = recordFailedAttempt();
+          const newLockSecs = getRemainingLockoutSeconds();
+          if (newLockSecs > 0) {
+            startLockoutCountdown(errorEl, submitBtn);
+          } else {
+            const remaining = MAX_FAILED_ATTEMPTS - state.fails;
+            errorEl.textContent =
+              remaining === 1
+                ? "Falscher Zugangscode. Noch 1 Versuch vor Sperre."
+                : "Falscher Zugangscode.";
+          }
+          input.value = "";
+          input.focus();
+        }
+      } finally {
+        if (getRemainingLockoutSeconds() <= 0) {
+          submitBtn.disabled = false;
+        }
+      }
+    });
 
     if (sessionStorage.getItem(SESSION_AUTH_KEY) === "1") {
       unlockAdmin();
       return;
     }
 
+    startLockoutCountdown(errorEl, submitBtn);
     input.focus();
-
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const entered = input.value.trim();
-      if (entered === getStoredPin()) {
-        errorEl.textContent = "";
-        unlockAdmin();
-      } else {
-        errorEl.textContent = "Falscher PIN. Standard-PIN ist 2026.";
-        input.select();
-      }
-    });
   }
 
   // ==========================================================================
@@ -401,6 +904,7 @@
     });
     if (tabName === "publish") {
       updateStorageStats();
+      updateSaveStatusUI();
     }
   }
 
@@ -408,6 +912,7 @@
   // TAB 1: ARTWORKS LIST & EDITOR
   // ==========================================================================
   function getSelectedArtwork() {
+    if (!cmsData) return null;
     return cmsData.artworks.find((a) => a.id === selectedArtId) || null;
   }
 
@@ -444,10 +949,12 @@
           if (!art.allowBid && !art.allowBuy) modeTags.push(`<span class="flag-tag">Archiv</span>`);
         }
 
+        const safeThumb = safeImageSrc(art.image);
+
         return `
           <div class="art-row ${isSelected ? "selected" : ""}" data-art-id="${escapeHtml(art.id)}" role="option" aria-selected="${isSelected}">
             <div class="art-row-thumb">
-              <img src="${escapeHtml(art.image)}" alt="${escapeHtml(art.title)}" loading="lazy" />
+              <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(art.title)}" loading="lazy" />
             </div>
             <div class="art-row-info">
               <div class="art-row-top">
@@ -487,7 +994,7 @@
     const idx = cmsData.artworks.findIndex((a) => a.id === art.id);
     $("editLotLabel").textContent = `${art.lot} · #${art.num}`;
     $("editHeading").textContent = art.title;
-    $("editImgPreview").src = art.image || "";
+    $("editImgPreview").src = safeImageSrc(art.image);
     $("editImgPreview").alt = art.title;
     $("editImagePath").value = art.image || "";
     $("editTitle").value = art.title;
@@ -526,6 +1033,7 @@
   }
 
   function moveArtwork(id, direction) {
+    captureActiveArtworkFields();
     const idx = cmsData.artworks.findIndex((a) => a.id === id);
     if (idx < 0) return;
     const targetIdx = idx + direction;
@@ -534,10 +1042,10 @@
     const [item] = cmsData.artworks.splice(idx, 1);
     cmsData.artworks.splice(targetIdx, 0, item);
     renumberArtworks();
-    setDirty(true);
     renderArtworkList();
     renderArtworkEditor();
     populateExploreArtworkSelect();
+    saveCmsToLocalStorage(true);
   }
 
   function deleteArtwork(id) {
@@ -557,12 +1065,13 @@
       selectedArtId = null;
     }
 
-    setDirty(true);
     updateTabCounts();
     renderArtworkList();
     renderArtworkEditor();
     populateExploreArtworkSelect();
-    showToast(`„${art.title}“ gelöscht — bitte speichern`);
+    if (saveCmsToLocalStorage(true)) {
+      showToast(`„${art.title}“ gelöscht & lokal gespeichert`);
+    }
   }
 
   function bindArtworkEditorEvents() {
@@ -593,6 +1102,7 @@
       }
       const row = e.target.closest(".art-row");
       if (row) {
+        captureActiveArtworkFields();
         selectedArtId = row.dataset.artId;
         renderArtworkList();
         renderArtworkEditor();
@@ -602,34 +1112,16 @@
       }
     });
 
-    // Editor live field updates
-    function syncSelectedFromInputs() {
-      const art = getSelectedArtwork();
-      if (!art) return;
-
-      art.title = $("editTitle").value;
-      art.medium = $("editMedium").value;
-      art.category = $("editCategory").value;
-      art.widthCm = Math.max(1, Number($("editWidthCm").value) || 0);
-      art.heightCm = Math.max(1, Number($("editHeightCm").value) || 0);
-      art.dimLabel = formatDimLabel(art.widthCm, art.heightCm);
-      $("editDimLabel").value = art.dimLabel;
-
-      const rawPrice = $("editPrice").value.trim();
-      art.price = rawPrice === "" ? null : Number(rawPrice);
-      if (art.price !== null && !Number.isFinite(art.price)) art.price = null;
-
-      art.description = $("editDescription").value;
-      art.image = $("editImagePath").value.trim();
-      art.allowBid = $("editAllowBid").checked;
-      art.allowBuy = $("editAllowBuy").checked;
-      art.sold = $("editSold").checked;
-
-      $("editHeading").textContent = art.title || "Ohne Titel";
-      $("editImgPreview").src = art.image || "";
-      updateEditorStatusLine(art);
+    // Editor live field updates with debounced auto-save
+    function onArtworkInputChanged(immediateSave) {
+      captureActiveArtworkFields();
       setDirty(true);
       renderArtworkList();
+      if (immediateSave) {
+        saveCmsToLocalStorage(true);
+      } else {
+        scheduleAutoSave();
+      }
     }
 
     [
@@ -642,12 +1134,12 @@
       "editDescription",
       "editImagePath"
     ].forEach((id) => {
-      $(id).addEventListener("input", syncSelectedFromInputs);
-      $(id).addEventListener("change", syncSelectedFromInputs);
+      $(id).addEventListener("input", () => onArtworkInputChanged(false));
+      $(id).addEventListener("change", () => onArtworkInputChanged(true));
     });
 
     ["editAllowBid", "editAllowBuy", "editSold"].forEach((id) => {
-      $(id).addEventListener("change", syncSelectedFromInputs);
+      $(id).addEventListener("change", () => onArtworkInputChanged(true));
     });
 
     $("editMoveUpBtn").addEventListener("click", () => {
@@ -669,9 +1161,10 @@
       $("editImagePath").value = dataUrl;
       $("editImgPreview").src = dataUrl;
       $("editCompressionInfo").textContent = `Komprimiert: ${width} × ${height} px · ca. ${approxKb} KB`;
-      setDirty(true);
       renderArtworkList();
-      showToast(`Bild optimiert (${width}×${height} px, ~${approxKb} KB)`);
+      if (saveCmsToLocalStorage(true)) {
+        showToast(`Bild optimiert (${width}×${height} px, ~${approxKb} KB) & gespeichert`);
+      }
     });
   }
 
@@ -716,7 +1209,7 @@
     });
 
     $("newArtImageUrl").addEventListener("input", () => {
-      const url = $("newArtImageUrl").value.trim();
+      const url = safeImageSrc($("newArtImageUrl").value.trim());
       if (url) {
         $("newArtPreviewImg").src = url;
         $("newArtPreviewWrap").hidden = false;
@@ -739,7 +1232,8 @@
       const widthCm = Math.max(1, Number($("newArtWidth").value) || 80);
       const heightCm = Math.max(1, Number($("newArtHeight").value) || 100);
       const rawPrice = $("newArtPrice").value.trim();
-      const price = rawPrice === "" ? null : (Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null);
+      const price =
+        rawPrice === "" ? null : Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null;
 
       const baseSlug = slugify(title);
       let uniqueId = baseSlug;
@@ -780,8 +1274,14 @@
       renderArtworkEditor();
       populateExploreArtworkSelect();
       closeNewArtModal();
-      saveCmsToLocalStorage(true);
-      showToast(`„${newArt.title}“ (${newArt.lot}) hinzugefügt & gespeichert`);
+
+      // Only show success toast if localStorage write actually succeeded!
+      const savedOk = saveCmsToLocalStorage(true);
+      if (savedOk) {
+        showToast(`„${newArt.title}“ (${newArt.lot}) hinzugefügt & gespeichert`);
+      } else {
+        setDirty(true);
+      }
     });
   }
 
@@ -806,25 +1306,14 @@
   }
 
   function bindTextsFormEvents() {
-    function syncTextsFromInputs() {
-      cmsData.texts.heroSubline = $("txtHeroSubline").value;
-      cmsData.texts.exhibitionNote = $("txtExhibitionNote").value;
-      cmsData.texts.auctionSubline = $("txtAuctionSubline").value;
-      cmsData.texts.manifestoQuote = $("txtManifestoQuote").value;
-      cmsData.texts.manifestoParagraphs = [
-        $("txtManifestoP1").value,
-        $("txtManifestoP2").value,
-        $("txtManifestoP3").value
-      ];
-      cmsData.texts.impressumExtra = $("txtImpressumExtra").value;
-
-      cmsData.artist.email = $("artEmail").value.trim();
-      cmsData.artist.phone = $("artPhone").value.trim();
-      cmsData.artist.address = $("artAddress").value.trim();
-      cmsData.artist.instagramHandle = $("artIgHandle").value.trim();
-      cmsData.artist.instagramUrl = $("artIgUrl").value.trim();
-
+    function onTextsChanged(immediateSave) {
+      captureTextsFields();
       setDirty(true);
+      if (immediateSave) {
+        saveCmsToLocalStorage(true);
+      } else {
+        scheduleAutoSave();
+      }
     }
 
     [
@@ -842,7 +1331,8 @@
       "artIgHandle",
       "artIgUrl"
     ].forEach((id) => {
-      $(id).addEventListener("input", syncTextsFromInputs);
+      $(id).addEventListener("input", () => onTextsChanged(false));
+      $(id).addEventListener("change", () => onTextsChanged(true));
     });
   }
 
@@ -851,6 +1341,7 @@
   // ==========================================================================
   function parseInstagramUrl(urlStr) {
     const clean = String(urlStr || "").trim();
+    if (!/^https?:\/\//i.test(clean)) return null;
     const match = clean.match(/instagram\.com\/(?:[^/]+\/)?(reel|reels|p)\/([A-Za-z0-9_-]+)/i);
     if (!match) return null;
     const rawType = match[1].toLowerCase();
@@ -864,7 +1355,8 @@
     if (!sel) return;
     const options = [`<option value="">Kein Werk verknüpft</option>`].concat(
       cmsData.artworks.map(
-        (a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.lot)} — ${escapeHtml(a.title)}</option>`
+        (a) =>
+          `<option value="${escapeHtml(a.id)}">${escapeHtml(a.lot)} — ${escapeHtml(a.title)}</option>`
       )
     );
     sel.innerHTML = options.join("");
@@ -887,7 +1379,13 @@
     listEl.innerHTML = cmsData.instagramItems
       .map((item, idx) => {
         const badge = item.type === "reel" ? "REEL" : "POST";
-        const coverSrc = item.cover || (cmsData.artworks[0] ? cmsData.artworks[0].image : "");
+        const coverSrc = safeImageSrc(
+          item.cover || (cmsData.artworks[0] ? cmsData.artworks[0].image : "")
+        );
+        const safeUrl = safeExternalUrl(item.url);
+        const linkHtml = safeUrl
+          ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="icon-btn" title="Auf Instagram öffnen">↗</a>`
+          : "";
         return `
           <div class="ig-admin-row">
             <div class="ig-admin-thumb">
@@ -898,7 +1396,7 @@
               <div class="art-row-meta">${badge} · ${escapeHtml(item.code)} · ${escapeHtml(item.date || "—")}</div>
             </div>
             <div class="ig-admin-actions">
-              <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="icon-btn" title="Auf Instagram öffnen">↗</a>
+              ${linkHtml}
               <button type="button" class="icon-btn" data-ig-up="${idx}" ${idx === 0 ? "disabled" : ""} aria-label="Nach oben">↑</button>
               <button type="button" class="icon-btn" data-ig-down="${idx}" ${idx === cmsData.instagramItems.length - 1 ? "disabled" : ""} aria-label="Nach unten">↓</button>
               <button type="button" class="icon-btn danger" data-ig-del="${idx}" aria-label="Löschen">×</button>
@@ -922,7 +1420,7 @@
         typeSelect.value = parsed.type;
         parseStatus.textContent = `Erkannt: ${parsed.type.toUpperCase()} · Shortcode ${parsed.code}`;
       } else if (urlInput.value.trim()) {
-        parseStatus.textContent = "Kein gültiger /reel/CODE/ oder /p/CODE/ Link erkannt";
+        parseStatus.textContent = "Kein gültiger https://... /reel/CODE/ oder /p/CODE/ Link erkannt";
       } else {
         parseStatus.textContent = "Erkennt automatisch /reel/CODE/ und /p/CODE/";
       }
@@ -943,9 +1441,13 @@
         return;
       }
 
-      const relatedArtworkId = artSelect.value || (cmsData.artworks[0] ? cmsData.artworks[0].id : "");
-      const linkedArt = cmsData.artworks.find((a) => a.id === relatedArtworkId);
-      const cover = coverInput.value.trim() || (linkedArt ? linkedArt.image : "assets/img/abhaengen.jpg");
+      const relatedArtworkId = artSelect.value || "";
+      const linkedArt = relatedArtworkId
+        ? cmsData.artworks.find((a) => a.id === relatedArtworkId)
+        : null;
+      const cover =
+        coverInput.value.trim() ||
+        (linkedArt ? linkedArt.image : cmsData.artworks[0] ? cmsData.artworks[0].image : "assets/img/abhaengen.jpg");
       const today = new Date();
       const defaultDate = `${padTwo(today.getDate())}.${padTwo(today.getMonth() + 1)}.${String(today.getFullYear()).slice(-2)}`;
 
@@ -965,8 +1467,9 @@
       parseStatus.textContent = "Erkennt automatisch /reel/CODE/ und /p/CODE/";
       updateTabCounts();
       renderExploreAdminList();
-      setDirty(true);
-      showToast(`Instagram ${newItem.type.toUpperCase()} hinzugefügt — bitte speichern`);
+      if (saveCmsToLocalStorage(true)) {
+        showToast(`Instagram ${newItem.type.toUpperCase()} hinzugefügt & gespeichert`);
+      }
     });
 
     $("exploreAdminList").addEventListener("click", (e) => {
@@ -979,8 +1482,9 @@
         cmsData.instagramItems.splice(idx, 1);
         updateTabCounts();
         renderExploreAdminList();
-        setDirty(true);
-        showToast("Explore-Eintrag entfernt");
+        if (saveCmsToLocalStorage(true)) {
+          showToast("Explore-Eintrag entfernt & gespeichert");
+        }
         return;
       }
 
@@ -991,7 +1495,7 @@
           const [it] = cmsData.instagramItems.splice(idx, 1);
           cmsData.instagramItems.splice(idx - 1, 0, it);
           renderExploreAdminList();
-          setDirty(true);
+          saveCmsToLocalStorage(true);
         }
         return;
       }
@@ -1003,7 +1507,7 @@
           const [it] = cmsData.instagramItems.splice(idx, 1);
           cmsData.instagramItems.splice(idx + 1, 0, it);
           renderExploreAdminList();
-          setDirty(true);
+          saveCmsToLocalStorage(true);
         }
       }
     });
@@ -1013,17 +1517,21 @@
   // TAB 4: EXPORT data.js, GITHUB API PUBLISH, PIN & RESET
   // ==========================================================================
   function generateDataJsSource() {
+    captureAllActiveFields();
     const exportPayload = {
+      adminPinHash: getEffectivePinHash(),
+      updatedAt: new Date().toISOString(),
       artist: cmsData.artist,
       texts: cmsData.texts,
       artworks: cmsData.artworks,
       instagramItems: cmsData.instagramItems
     };
 
+    const safeArtistName = sanitizeCommentLine(cmsData.artist.name);
     const header = [
       "// ==========================================================================",
       "// ZIMMERSTIMMUNG — Artwork, Texts & Instagram Data",
-      `// Artist: ${cmsData.artist.name} · Generiert via admin.html`,
+      `// Artist: ${safeArtistName} · Generiert via admin.html`,
       "// ==========================================================================",
       ""
     ].join("\n");
@@ -1056,58 +1564,119 @@
     return btoa(binary);
   }
 
+  function getGithubToken() {
+    const inputToken = $("ghToken") ? $("ghToken").value.trim() : "";
+    if (inputToken) return inputToken;
+    try {
+      const sess = sessionStorage.getItem(GH_SESSION_TOKEN_KEY);
+      if (sess) return sess;
+      const raw = localStorage.getItem(GH_CONFIG_KEY);
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        if (cfg.remember && cfg.token) return cfg.token;
+      }
+    } catch (_) {
+      // ignore
+    }
+    return "";
+  }
+
+  function updateQuickPublishVisibility() {
+    const topPubBtn = $("topPublishBtn");
+    if (!topPubBtn) return;
+    const hasToken = Boolean(getGithubToken());
+    topPubBtn.hidden = !hasToken;
+  }
+
   function loadGithubConfig() {
+    // Always prefill GrafArchibald/zimmerstimmung/main as defaults
+    $("ghOwner").value = DEFAULT_GH_OWNER;
+    $("ghRepo").value = DEFAULT_GH_REPO;
+    $("ghBranch").value = DEFAULT_GH_BRANCH;
+    $("ghRemember").checked = false;
+
     try {
       const raw = localStorage.getItem(GH_CONFIG_KEY);
-      if (!raw) return;
-      const cfg = JSON.parse(raw);
-      if (cfg.owner) $("ghOwner").value = cfg.owner;
-      if (cfg.repo) $("ghRepo").value = cfg.repo;
-      if (cfg.branch) $("ghBranch").value = cfg.branch;
-      if (cfg.token) $("ghToken").value = cfg.token;
-      $("ghRemember").checked = Boolean(cfg.remember);
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        if (cfg.owner) $("ghOwner").value = cfg.owner;
+        if (cfg.repo) $("ghRepo").value = cfg.repo;
+        if (cfg.branch) $("ghBranch").value = cfg.branch;
+        if (cfg.remember && cfg.token) {
+          $("ghToken").value = cfg.token;
+          $("ghRemember").checked = true;
+        }
+      }
+      const sessToken = sessionStorage.getItem(GH_SESSION_TOKEN_KEY);
+      if (sessToken && !$("ghToken").value) {
+        $("ghToken").value = sessToken;
+      }
     } catch (_) {
       // ignore invalid saved config
     }
+
+    updateQuickPublishVisibility();
   }
 
   function persistGithubConfig() {
-    if ($("ghRemember").checked) {
-      const cfg = {
-        owner: $("ghOwner").value.trim(),
-        repo: $("ghRepo").value.trim(),
-        branch: $("ghBranch").value.trim() || "main",
-        token: $("ghToken").value.trim(),
-        remember: true
-      };
+    const owner = $("ghOwner").value.trim() || DEFAULT_GH_OWNER;
+    const repo = $("ghRepo").value.trim() || DEFAULT_GH_REPO;
+    const branch = $("ghBranch").value.trim() || DEFAULT_GH_BRANCH;
+    const token = $("ghToken").value.trim();
+    const remember = $("ghRemember").checked;
+
+    try {
+      if (token) {
+        sessionStorage.setItem(GH_SESSION_TOKEN_KEY, token);
+      } else {
+        sessionStorage.removeItem(GH_SESSION_TOKEN_KEY);
+      }
+
+      const cfg = { owner, repo, branch, remember };
+      if (remember && token) {
+        cfg.token = token;
+      }
       localStorage.setItem(GH_CONFIG_KEY, JSON.stringify(cfg));
-    } else {
-      localStorage.removeItem(GH_CONFIG_KEY);
+    } catch (_) {
+      // ignore storage errors
     }
+
+    updateQuickPublishVisibility();
   }
 
   async function publishToGithub(e) {
-    e.preventDefault();
-    const owner = $("ghOwner").value.trim();
-    const repo = $("ghRepo").value.trim();
-    const branch = $("ghBranch").value.trim() || "main";
-    const token = $("ghToken").value.trim();
-    const message = $("ghCommitMsg").value.trim() || "CMS Update via zimmerstimmung admin";
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
+
+    const owner = ($("ghOwner").value.trim() || DEFAULT_GH_OWNER);
+    const repo = ($("ghRepo").value.trim() || DEFAULT_GH_REPO);
+    const branch = ($("ghBranch").value.trim() || DEFAULT_GH_BRANCH);
+    const token = getGithubToken();
+    const message =
+      ($("ghCommitMsg") && $("ghCommitMsg").value.trim()) || "CMS Update via zimmerstimmung admin";
     const statusBox = $("ghStatusBox");
     const btn = $("ghPublishBtn");
+    const topBtn = $("topPublishBtn");
 
     if (!owner || !repo || !token) {
-      showToast("Bitte Owner, Repo und GitHub Token ausfüllen");
-      return;
+      switchTab("publish");
+      showToast("Bitte GitHub Token unter „Veröffentlichen“ eingeben");
+      if ($("ghToken")) $("ghToken").focus();
+      return false;
     }
 
     persistGithubConfig();
     saveCmsToLocalStorage(true);
 
-    statusBox.hidden = false;
-    statusBox.className = "gh-status mono";
-    statusBox.textContent = "Verbinde mit GitHub API und lese bestehende data.js ...";
-    btn.disabled = true;
+    if (statusBox) {
+      statusBox.hidden = false;
+      statusBox.className = "gh-status mono";
+      statusBox.textContent = "Verbinde mit GitHub API und lese bestehende data.js ...";
+    }
+    if (btn) btn.disabled = true;
+    if (topBtn) {
+      topBtn.disabled = true;
+      topBtn.textContent = "Veröffentliche …";
+    }
 
     const apiBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/data.js`;
     const headers = {
@@ -1125,10 +1694,14 @@
         existingSha = fileMeta.sha;
       } else if (getRes.status !== 404) {
         const errJson = await getRes.json().catch(() => ({}));
-        throw new Error(`GitHub GET Fehler (${getRes.status}): ${errJson.message || getRes.statusText}`);
+        throw new Error(
+          `GitHub GET Fehler (${getRes.status}): ${errJson.message || getRes.statusText}`
+        );
       }
 
-      statusBox.textContent = "Übertrage aktualisierte data.js zu GitHub ...";
+      if (statusBox) {
+        statusBox.textContent = "Übertrage aktualisierte data.js zu GitHub ...";
+      }
 
       const contentSource = generateDataJsSource();
       const body = {
@@ -1146,33 +1719,62 @@
 
       if (!putRes.ok) {
         const errJson = await putRes.json().catch(() => ({}));
-        throw new Error(`GitHub PUT Fehler (${putRes.status}): ${errJson.message || putRes.statusText}`);
+        throw new Error(
+          `GitHub PUT Fehler (${putRes.status}): ${errJson.message || putRes.statusText}`
+        );
       }
 
       const result = await putRes.json();
       const commitSha = result.commit && result.commit.sha ? result.commit.sha.slice(0, 7) : "OK";
-      const commitUrl = result.commit && result.commit.html_url ? result.commit.html_url : "";
+      const commitUrl = safeExternalUrl(
+        result.commit && result.commit.html_url ? result.commit.html_url : ""
+      );
 
-      statusBox.className = "gh-status mono ok";
-      statusBox.innerHTML = commitUrl
-        ? `Erfolgreich veröffentlicht (Commit ${escapeHtml(commitSha)}). <a href="${escapeHtml(commitUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">Commit auf GitHub ansehen ↗</a>`
-        : `Erfolgreich veröffentlicht (Commit ${escapeHtml(commitSha)}). GitHub Pages aktualisiert sich automatisch.`;
+      syncMeta.lastPublishedAt = new Date().toISOString();
+      syncMeta.lastCommitSha = commitSha;
+      saveSyncMeta();
+      updateSaveStatusUI();
 
-      showToast("data.js erfolgreich auf GitHub veröffentlicht");
+      if (statusBox) {
+        statusBox.className = "gh-status mono ok";
+        statusBox.innerHTML = commitUrl
+          ? `Erfolgreich live veröffentlicht (Commit ${escapeHtml(commitSha)}). <a href="${escapeHtml(commitUrl)}" target="_blank" rel="noopener noreferrer" class="text-link">Commit auf GitHub ansehen ↗</a>`
+          : `Erfolgreich live veröffentlicht (Commit ${escapeHtml(commitSha)}). GitHub Pages aktualisiert zimmerstimmung.de automatisch.`;
+      }
+
+      showToast("Live auf GitHub veröffentlicht — Website aktualisiert sich in ~30–60 Sek.");
+      return true;
     } catch (err) {
-      statusBox.className = "gh-status mono error";
-      statusBox.textContent = err.message || "Veröffentlichung fehlgeschlagen.";
+      if (statusBox) {
+        statusBox.hidden = false;
+        statusBox.className = "gh-status mono error";
+        statusBox.textContent = err.message || "Veröffentlichung fehlgeschlagen.";
+      }
       showToast("GitHub-Veröffentlichung fehlgeschlagen");
+      return false;
     } finally {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
+      if (topBtn) {
+        topBtn.disabled = false;
+        topBtn.textContent = "Speichern & Live veröffentlichen";
+      }
     }
   }
 
   function bindPublishAndSettingsEvents() {
     $("topSaveBtn").addEventListener("click", () => saveCmsToLocalStorage(false));
     $("publishSaveBtn").addEventListener("click", () => saveCmsToLocalStorage(false));
+    $("topPublishBtn").addEventListener("click", () => publishToGithub());
+
     document.querySelectorAll(".save-trigger").forEach((btn) => {
       btn.addEventListener("click", () => saveCmsToLocalStorage(false));
+    });
+
+    // Auto-save whenever clicking "Website ansehen ↗" so preview always shows latest edits
+    document.querySelectorAll(".preview-link").forEach((link) => {
+      link.addEventListener("click", () => {
+        saveCmsToLocalStorage(true);
+      });
     });
 
     $("downloadDataJsBtn").addEventListener("click", downloadDataJs);
@@ -1186,35 +1788,77 @@
     });
 
     $("githubPublishForm").addEventListener("submit", publishToGithub);
+    $("ghToken").addEventListener("input", updateQuickPublishVisibility);
     $("ghSaveCfgBtn").addEventListener("click", () => {
-      $("ghRemember").checked = true;
       persistGithubConfig();
-      showToast("GitHub-Einstellungen lokal gespeichert");
+      showToast(
+        $("ghRemember").checked
+          ? "GitHub-Einstellungen inkl. Token lokal gespeichert"
+          : "GitHub-Zugang für diese Sitzung gemerkt"
+      );
     });
 
-    // Change PIN
-    $("changePinForm").addEventListener("submit", (e) => {
+    // Change PIN (salted SHA-256 -> localStorage + cmsData.adminPinHash)
+    $("changePinForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const statusEl = $("pinChangeStatus");
+      const showPinStatus = (msg, isOk) => {
+        if (!statusEl) return;
+        statusEl.hidden = false;
+        statusEl.className = `pin-change-status mono ${isOk ? "ok" : "error"}`;
+        statusEl.textContent = msg;
+      };
+
+      const lockSecs = getRemainingLockoutSeconds();
+      if (lockSecs > 0) {
+        showPinStatus(`Zu viele Fehlversuche. Bitte ${lockSecs} Sekunden warten.`, false);
+        return;
+      }
+
       const current = $("pinCurrent").value.trim();
       const next = $("pinNew").value.trim();
       const confirm = $("pinConfirm").value.trim();
 
-      if (current !== getStoredPin()) {
-        showToast("Aktueller PIN ist nicht korrekt");
-        return;
-      }
-      if (next.length < 4) {
-        showToast("Neuer PIN muss mindestens 4 Zeichen lang sein");
-        return;
-      }
-      if (next !== confirm) {
-        showToast("Neue PINs stimmen nicht überein");
+      const currentValid = await verifyPinAgainstHash(current, getEffectivePinHash());
+      if (!currentValid) {
+        recordFailedAttempt();
+        showPinStatus("Aktueller Zugangscode ist nicht korrekt.", false);
+        showToast("Aktueller Zugangscode ist nicht korrekt");
         return;
       }
 
-      localStorage.setItem(PIN_STORAGE_KEY, next);
+      if (next.length < 4) {
+        showPinStatus("Neuer Zugangscode muss mindestens 4 Zeichen lang sein.", false);
+        showToast("Neuer Zugangscode muss mindestens 4 Zeichen lang sein");
+        return;
+      }
+
+      if (next !== confirm) {
+        showPinStatus("Neue Zugangscodes stimmen nicht überein.", false);
+        showToast("Neue Zugangscodes stimmen nicht überein");
+        return;
+      }
+
+      const newHash = await hashPinWithSalt(next, generateSaltHex(16));
+      try {
+        localStorage.setItem(PIN_HASH_STORAGE_KEY, newHash);
+        localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
+      } catch (err) {
+        console.error("PIN-Hash konnte nicht gespeichert werden:", err);
+        showPinStatus("Fehler beim Speichern im Browser-Speicher.", false);
+        showToast("Fehler beim Speichern des Zugangscodes");
+        return;
+      }
+
+      resetLockoutState();
+      cmsData.adminPinHash = newHash;
+      saveCmsToLocalStorage(true);
       $("changePinForm").reset();
-      showToast("Admin-PIN erfolgreich geändert");
+      showPinStatus(
+        "Zugangscode erfolgreich geändert (SHA-256). Der alte Code ist sofort ungültig. Für alle Geräte bitte anschließend auf GitHub veröffentlichen.",
+        true
+      );
+      showToast("Admin-Zugangscode erfolgreich aktualisiert");
     });
 
     $("lockAdminBtn").addEventListener("click", lockAdmin);
@@ -1226,7 +1870,11 @@
       );
       if (!ok) return;
 
+      clearTimeout(autoSaveTimer);
       localStorage.removeItem(CMS_STORAGE_KEY);
+      syncMeta.lastSavedAt = null;
+      saveSyncMeta();
+
       cmsData = buildBaseData();
       selectedArtId = cmsData.artworks.length ? cmsData.artworks[0].id : null;
       activeCategoryFilter = "all";
@@ -1252,6 +1900,7 @@
   let initialized = false;
 
   function initAdminWorkspace() {
+    loadSyncMeta();
     cmsData = loadCmsData();
     selectedArtId = cmsData.artworks.length ? cmsData.artworks[0].id : null;
 
@@ -1263,12 +1912,23 @@
       });
 
       document.addEventListener("keydown", (e) => {
+        if ($("adminShell").hidden) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
           saveCmsToLocalStorage(false);
         }
         if (e.key === "Escape") {
           closeNewArtModal();
+        }
+      });
+
+      window.addEventListener("beforeunload", (e) => {
+        if (isDirty && !$("adminShell").hidden) {
+          saveCmsToLocalStorage(true);
+          if (isDirty) {
+            e.preventDefault();
+            e.returnValue = "";
+          }
         }
       });
 

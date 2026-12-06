@@ -536,6 +536,14 @@ a {
   text-decoration: line-through;
 }
 
+.empty-state {
+  grid-column: 1 / -1;
+  padding: 2.5rem 1.5rem;
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  text-align: center;
+}
+
 /* ==========================================================================
    VIEW 2: VIRTUELLE AUSSTELLUNG — EIN DURCHGEHENDER RAUM (MASSSTAB 1:1)
    Dark matte wall, vertical architectural grid softly visible behind wall,
@@ -1689,6 +1697,19 @@ a {
     grid-template-columns: 1fr;
   }
 
+  .field input,
+  .field textarea {
+    font-size: 16px;
+  }
+
+  .modal-box .action-btn,
+  .form-grid .action-btn,
+  .lot-actions .action-btn {
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+  }
+
   /* Modals & Footer */
   .modal-backdrop {
     padding: 0.75rem;
@@ -1813,8 +1834,8 @@ a {
 }
 
 .fs-stage img {
-  max-width: 94vw;
-  max-height: 84vh;
+  max-width: 100%;
+  max-height: 100%;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -1917,8 +1938,8 @@ a {
   }
 
   .fs-stage img {
-    max-width: 94vw;
-    max-height: 76vh;
+    max-width: 100%;
+    max-height: 100%;
   }
 
   .fs-stage.is-zoomed {
