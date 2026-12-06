@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css?v=20261206" />
+  <link rel="stylesheet" href="admin.css?v=20261206b" />
 </head>
 <body>
 
@@ -41,8 +41,8 @@
           <input
             id="pinInput"
             type="password"
-            inputmode="numeric"
-            placeholder="••••"
+            maxlength="32"
+            placeholder="••••••"
             autocomplete="current-password"
             required
           />
@@ -620,22 +620,22 @@
               Der Zugangscode wird ausschließlich als gesalzener SHA-256-Hash gespeichert (niemals im Klartext). Änderungen gelten sofort lokal und werden beim nächsten GitHub-Publish / <code>data.js</code>-Export auf alle Geräte übernommen.
             </p>
 
-            <form id="changePinForm" class="form-grid single">
+            <form id="changePinForm" class="form-grid single" autocomplete="off">
               <div class="field">
                 <label for="pinCurrent">Aktueller Zugangscode</label>
-                <input id="pinCurrent" type="password" inputmode="numeric" required />
+                <input id="pinCurrent" type="password" maxlength="32" autocomplete="current-password" required />
               </div>
               <div class="field">
-                <label for="pinNew">Neuer Zugangscode (mind. 4 Zeichen)</label>
-                <input id="pinNew" type="password" inputmode="numeric" minlength="4" required />
+                <label for="pinNew">Neuer Zugangscode (4–32 Zeichen, Ziffern oder Text)</label>
+                <input id="pinNew" type="password" minlength="4" maxlength="32" autocomplete="new-password" required />
               </div>
               <div class="field">
                 <label for="pinConfirm">Neuen Zugangscode bestätigen</label>
-                <input id="pinConfirm" type="password" inputmode="numeric" minlength="4" required />
+                <input id="pinConfirm" type="password" minlength="4" maxlength="32" autocomplete="new-password" required />
               </div>
               <div id="pinChangeStatus" class="pin-change-status mono" role="status" aria-live="polite" hidden></div>
               <div class="btn-row">
-                <button type="submit" class="action-btn">Zugangscode aktualisieren</button>
+                <button id="pinChangeSubmitBtn" type="submit" class="action-btn">Zugangscode aktualisieren</button>
                 <button id="lockAdminBtn" type="button" class="action-btn ghost">Admin sperren</button>
               </div>
             </form>
@@ -750,7 +750,7 @@
   <!-- Toast Notification -->
   <div id="adminToast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=20261206"></script>
-  <script src="admin.js?v=20261206"></script>
+  <script src="data.js?v=20261206b"></script>
+  <script src="admin.js?v=20261206b"></script>
 </body>
 </html>

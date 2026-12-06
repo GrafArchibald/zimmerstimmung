@@ -5,7 +5,7 @@
 
 window.ZIMMER_DATA = {
   // Salted SHA-256 hash of Admin PIN (change immediately in admin.html -> Veröffentlichen -> Sicherheit)
-  adminPinHash: "sha256:zs26a9f4c1e8b3d705:2f0089b2341489b6650d43b4ff69c4a53a473424e2e9f6f7f2f8deedbc83cfca",
+  adminPinHash: "sha256:70d15bd284b6bbb8ea9571ceff629fbe:465cdbc9023a013b1a963f6a0df14e8adbe416d9f28193e4bc85b6d68c6dbf56",
 
   artist: {
     name: "Pauline Huettner",

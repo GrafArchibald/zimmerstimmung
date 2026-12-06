@@ -10,6 +10,7 @@
 
   const CMS_STORAGE_KEY = "zimmerstimmung_cms_v1";
   const PIN_HASH_STORAGE_KEY = "zimmerstimmung_admin_pin_hash";
+  const BASE_PIN_HASH_STORAGE_KEY = "zimmerstimmung_admin_base_hash";
   const LEGACY_PIN_STORAGE_KEY = "zimmerstimmung_admin_pin";
   const LOCKOUT_STORAGE_KEY = "zimmerstimmung_admin_lockout";
   const SESSION_AUTH_KEY = "zimmerstimmung_admin_auth";
@@ -22,9 +23,9 @@
   const DEFAULT_GH_REPO = "zimmerstimmung";
   const DEFAULT_GH_BRANCH = "main";
 
-  // Salted SHA-256 hash of initial setup passcode (no plaintext stored anywhere)
+  // Salted SHA-256 hash of deployed Admin passcode (no plaintext stored anywhere)
   const DEFAULT_PIN_HASH =
-    "sha256:zs26a9f4c1e8b3d705:2f0089b2341489b6650d43b4ff69c4a53a473424e2e9f6f7f2f8deedbc83cfca";
+    "sha256:70d15bd284b6bbb8ea9571ceff629fbe:465cdbc9023a013b1a963f6a0df14e8adbe416d9f28193e4bc85b6d68c6dbf56";
 
   const MAX_FAILED_ATTEMPTS = 5;
   const BASE_LOCKOUT_MS = 30 * 1000;
@@ -211,10 +212,14 @@
 
   async function sha256Hex(str) {
     if (window.crypto && window.crypto.subtle) {
-      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-      return Array.from(new Uint8Array(buf))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
+      try {
+        const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+      } catch (_) {
+        // Fall through to pure-JS SHA-256 (exact same output)
+      }
     }
     return sha256FallbackHex(str);
   }
@@ -257,6 +262,41 @@
     const expectedHex = parts[2];
     const actualHex = await sha256Hex(`${salt}:${pin}`);
     return constantTimeEqual(actualHex, expectedHex);
+  }
+
+  function syncDeployedPinHash() {
+    const deployedHash =
+      window.ZIMMER_DATA && isValidPinHash(window.ZIMMER_DATA.adminPinHash)
+        ? window.ZIMMER_DATA.adminPinHash
+        : null;
+    if (!deployedHash) return;
+
+    try {
+      const lastSeenBase = localStorage.getItem(BASE_PIN_HASH_STORAGE_KEY);
+      if (lastSeenBase !== deployedHash) {
+        // data.js shipped a newer PIN hash — clear any stale browser-local PIN overrides
+        localStorage.removeItem(PIN_HASH_STORAGE_KEY);
+        localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
+        resetLockoutState();
+
+        const rawCms = localStorage.getItem(CMS_STORAGE_KEY);
+        if (rawCms) {
+          try {
+            const parsed = JSON.parse(rawCms);
+            if (parsed && typeof parsed === "object") {
+              parsed.adminPinHash = deployedHash;
+              localStorage.setItem(CMS_STORAGE_KEY, JSON.stringify(parsed));
+            }
+          } catch (_) {
+            // ignore malformed CMS storage
+          }
+        }
+
+        localStorage.setItem(BASE_PIN_HASH_STORAGE_KEY, deployedHash);
+      }
+    } catch (_) {
+      // ignore storage errors
+    }
   }
 
   function cleanupLegacyPlaintextPin() {
@@ -879,6 +919,7 @@
   }
 
   function initPinGate() {
+    syncDeployedPinHash();
     cleanupLegacyPlaintextPin();
 
     const form = $("pinForm");
@@ -2038,6 +2079,11 @@
       syncMeta.lastPublishedAt = new Date().toISOString();
       syncMeta.lastCommitSha = commitSha;
       saveSyncMeta();
+      try {
+        localStorage.setItem(BASE_PIN_HASH_STORAGE_KEY, getEffectivePinHash());
+      } catch (_) {
+        // ignore
+      }
       updateSaveStatusUI();
 
       if (statusBox) {
@@ -2107,6 +2153,7 @@
     $("changePinForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const statusEl = $("pinChangeStatus");
+      const submitBtn = $("pinChangeSubmitBtn");
       const showPinStatus = (msg, isOk) => {
         if (!statusEl) return;
         statusEl.hidden = false;
@@ -2124,46 +2171,55 @@
       const next = $("pinNew").value.trim();
       const confirm = $("pinConfirm").value.trim();
 
-      const currentValid = await verifyPinAgainstHash(current, getEffectivePinHash());
-      if (!currentValid) {
-        recordFailedAttempt();
-        showPinStatus("Aktueller Zugangscode ist nicht korrekt.", false);
-        showToast("Aktueller Zugangscode ist nicht korrekt");
-        return;
-      }
-
-      if (next.length < 4) {
-        showPinStatus("Neuer Zugangscode muss mindestens 4 Zeichen lang sein.", false);
-        showToast("Neuer Zugangscode muss mindestens 4 Zeichen lang sein");
-        return;
-      }
-
-      if (next !== confirm) {
-        showPinStatus("Neue Zugangscodes stimmen nicht überein.", false);
-        showToast("Neue Zugangscodes stimmen nicht überein");
-        return;
-      }
-
-      const newHash = await hashPinWithSalt(next, generateSaltHex(16));
+      if (submitBtn) submitBtn.disabled = true;
       try {
-        localStorage.setItem(PIN_HASH_STORAGE_KEY, newHash);
-        localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
-      } catch (err) {
-        console.error("PIN-Hash konnte nicht gespeichert werden:", err);
-        showPinStatus("Fehler beim Speichern im Browser-Speicher.", false);
-        showToast("Fehler beim Speichern des Zugangscodes");
-        return;
-      }
+        const currentValid = await verifyPinAgainstHash(current, getEffectivePinHash());
+        if (!currentValid) {
+          recordFailedAttempt();
+          showPinStatus("Aktueller Zugangscode ist nicht korrekt.", false);
+          showToast("Aktueller Zugangscode ist nicht korrekt");
+          return;
+        }
 
-      resetLockoutState();
-      cmsData.adminPinHash = newHash;
-      saveCmsToLocalStorage(true);
-      $("changePinForm").reset();
-      showPinStatus(
-        "Zugangscode erfolgreich geändert (SHA-256). Der alte Code ist sofort ungültig. Für alle Geräte bitte anschließend auf GitHub veröffentlichen.",
-        true
-      );
-      showToast("Admin-Zugangscode erfolgreich aktualisiert");
+        if (next.length < 4 || next.length > 32) {
+          showPinStatus("Neuer Zugangscode muss zwischen 4 und 32 Zeichen lang sein.", false);
+          showToast("Neuer Zugangscode muss 4–32 Zeichen lang sein");
+          return;
+        }
+
+        if (next !== confirm) {
+          showPinStatus("Neue Zugangscodes stimmen nicht überein.", false);
+          showToast("Neue Zugangscodes stimmen nicht überein");
+          return;
+        }
+
+        const newHash = await hashPinWithSalt(next, generateSaltHex(16));
+        try {
+          localStorage.setItem(PIN_HASH_STORAGE_KEY, newHash);
+          localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
+        } catch (err) {
+          console.error("PIN-Hash konnte nicht gespeichert werden:", err);
+          showPinStatus("Fehler beim Speichern im Browser-Speicher.", false);
+          showToast("Fehler beim Speichern des Zugangscodes");
+          return;
+        }
+
+        resetLockoutState();
+        cmsData.adminPinHash = newHash;
+        saveCmsToLocalStorage(true);
+        $("changePinForm").reset();
+        showPinStatus(
+          "Zugangscode erfolgreich geändert (SHA-256). Der alte Code ist sofort ungültig. Für alle Geräte bitte anschließend auf GitHub veröffentlichen.",
+          true
+        );
+        showToast("Admin-Zugangscode erfolgreich aktualisiert");
+      } catch (err) {
+        console.error("PIN-Änderung fehlgeschlagen:", err);
+        showPinStatus("Fehler beim Aktualisieren des Zugangscodes.", false);
+        showToast("Fehler beim Aktualisieren des Zugangscodes");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
 
     $("lockAdminBtn").addEventListener("click", lockAdmin);
