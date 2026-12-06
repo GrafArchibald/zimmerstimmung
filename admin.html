@@ -131,7 +131,7 @@
             <div id="artworkEditorCard" class="editor-card">
               <div class="editor-card-head">
                 <div>
-                  <span id="editLotLabel" class="mono dim">LOT 01</span>
+                  <span id="editNumLabel" class="mono dim">01 / 15</span>
                   <h2 id="editHeading" class="editor-title">Abhängen</h2>
                 </div>
                 <div class="editor-head-controls">
@@ -194,7 +194,7 @@
                 </div>
 
                 <div class="field">
-                  <label for="editPrice">Preis (€) — leer = Preis auf Anfrage</label>
+                  <label for="editPrice">Fester Preis (€) — leer = Preis auf Anfrage</label>
                   <input id="editPrice" type="number" min="0" step="1" placeholder="Preis auf Anfrage" />
                 </div>
 
@@ -206,18 +206,10 @@
 
               <!-- Sharp Swiss Toggle Switches -->
               <div class="toggle-group">
-                <label class="toggle-row" for="editAllowBid">
-                  <div>
-                    <div class="toggle-title">Bieten erlaubt</div>
-                    <div class="mono dim small-note">Zeigt „Gebot / Anfrage“ auf Website &amp; Auktion</div>
-                  </div>
-                  <input id="editAllowBid" type="checkbox" class="swiss-toggle" />
-                </label>
-
                 <label class="toggle-row" for="editAllowBuy">
                   <div>
-                    <div class="toggle-title">Kaufanfrage erlaubt</div>
-                    <div class="mono dim small-note">Ermöglicht direkte Kaufanfrage für dieses Werk</div>
+                    <div class="toggle-title">Anfrage erlaubt</div>
+                    <div class="mono dim small-note">Ermöglicht unverbindliche Werk-Anfragen für dieses Werk</div>
                   </div>
                   <input id="editAllowBuy" type="checkbox" class="swiss-toggle" />
                 </label>
@@ -253,10 +245,10 @@
         </div>
 
         <div class="cms-blocks-grid">
-          <!-- Block A: Startseite & Auktion -->
+          <!-- Block A: Startseite -->
           <div class="cms-block">
             <div class="cms-block-head">
-              <span class="mono dim">01 / STARTSEITE &amp; AUKTION</span>
+              <span class="mono dim">01 / STARTSEITE</span>
               <h2 class="cms-block-title">Überschriften &amp; Hinweise</h2>
             </div>
 
@@ -269,11 +261,6 @@
               <div class="field">
                 <label for="txtExhibitionNote">Ausstellungs-Hinweis (Startseite)</label>
                 <input id="txtExhibitionNote" type="text" />
-              </div>
-
-              <div class="field">
-                <label for="txtAuctionSubline">Auktions-Unterzeile</label>
-                <input id="txtAuctionSubline" type="text" />
               </div>
             </div>
           </div>
@@ -592,7 +579,7 @@
     <div class="modal-box">
       <button class="modal-x" id="closeNewArtModal" type="button" aria-label="Schließen">×</button>
 
-      <div class="mono dim" id="newArtLotPreview" style="margin-bottom: 0.35rem;">LOT 16</div>
+      <div class="mono dim" id="newArtNumPreview" style="margin-bottom: 0.35rem;">NEUES WERK · #16</div>
       <h2 id="newArtModalTitle" class="section-heading modal-heading">Neues Werk hochladen.</h2>
 
       <form id="newArtForm" class="form-grid">
@@ -643,7 +630,7 @@
         </div>
 
         <div class="field full">
-          <label for="newArtPrice">Preis (€) — leer lassen für „Preis auf Anfrage“</label>
+          <label for="newArtPrice">Fester Preis (€) — leer lassen für „Preis auf Anfrage“</label>
           <input id="newArtPrice" type="number" min="0" step="1" placeholder="Preis auf Anfrage" />
         </div>
 
@@ -655,12 +642,8 @@
         <div class="field full">
           <div class="inline-toggle-bar">
             <label class="inline-check">
-              <input id="newArtAllowBid" type="checkbox" class="swiss-checkbox" checked />
-              <span class="mono">Bieten erlaubt</span>
-            </label>
-            <label class="inline-check">
               <input id="newArtAllowBuy" type="checkbox" class="swiss-checkbox" checked />
-              <span class="mono">Kaufanfrage erlaubt</span>
+              <span class="mono">Anfrage erlaubt</span>
             </label>
             <label class="inline-check">
               <input id="newArtSold" type="checkbox" class="swiss-checkbox" />

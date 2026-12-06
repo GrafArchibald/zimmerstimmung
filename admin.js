@@ -41,7 +41,6 @@
       "Meine Ölbilder entstehen meist auf Grundlage von Fotografien. Doch das Foto ist für mich nur der Ausgangspunkt. Auf der Leinwand entwickle ich daraus meine eigene Interpretation.",
       "Meine Bilder sind für mich eine Art visuelles Tagebuch. Ein Tagebuch aus Freundschaften, gemeinsamen Erlebnissen und Erinnerungen. So wird jedes Bild zu mehr als einem Porträt."
     ],
-    auctionSubline: "Unverbindliche Gebots- & Werk-Anfrage · Keine Direktbestellung",
     impressumExtra: ""
   };
 
@@ -383,14 +382,12 @@
         : null;
 
     const num = art.num || padTwo(idx + 1);
-    const lot = art.lot || `LOT ${num}`;
     const validCategories = ["oel", "acryl", "kohle"];
     const category = validCategories.includes(art.category) ? art.category : "oel";
 
     return {
       id: art.id || `${slugify(art.title)}-${idx + 1}`,
       num,
-      lot,
       title: art.title || "Ohne Titel",
       medium: art.medium || "Öl auf Leinwand",
       category,
@@ -400,7 +397,6 @@
       image: art.image || "",
       description: typeof art.description === "string" ? art.description : "",
       price,
-      allowBid: typeof art.allowBid === "boolean" ? art.allowBid : true,
       allowBuy: typeof art.allowBuy === "boolean" ? art.allowBuy : true,
       sold: Boolean(art.sold)
     };
@@ -436,7 +432,6 @@
         exhibitionNote: baseTexts.exhibitionNote ?? FALLBACK_TEXTS.exhibitionNote,
         manifestoQuote: baseTexts.manifestoQuote ?? FALLBACK_TEXTS.manifestoQuote,
         manifestoParagraphs: baseParagraphs,
-        auctionSubline: baseTexts.auctionSubline ?? FALLBACK_TEXTS.auctionSubline,
         impressumExtra: baseTexts.impressumExtra ?? FALLBACK_TEXTS.impressumExtra
       },
       artworks: (Array.isArray(base.artworks) ? base.artworks : []).map(normalizeArtwork),
@@ -520,7 +515,6 @@
   function renumberArtworks() {
     cmsData.artworks.forEach((art, index) => {
       art.num = padTwo(index + 1);
-      art.lot = `LOT ${art.num}`;
     });
   }
 
@@ -587,7 +581,6 @@
 
     art.description = $("editDescription").value;
     art.image = $("editImagePath").value.trim();
-    art.allowBid = $("editAllowBid").checked;
     art.allowBuy = $("editAllowBuy").checked;
     art.sold = $("editSold").checked;
 
@@ -603,7 +596,6 @@
     if (!$("txtHeroSubline")) return;
     cmsData.texts.heroSubline = $("txtHeroSubline").value;
     cmsData.texts.exhibitionNote = $("txtExhibitionNote").value;
-    cmsData.texts.auctionSubline = $("txtAuctionSubline").value;
     cmsData.texts.manifestoQuote = $("txtManifestoQuote").value;
     cmsData.texts.manifestoParagraphs = [
       $("txtManifestoP1").value,
@@ -944,9 +936,11 @@
 
         const modeTags = [];
         if (!art.sold) {
-          if (art.allowBid) modeTags.push(`<span class="flag-tag">Bieten</span>`);
-          if (art.allowBuy) modeTags.push(`<span class="flag-tag">Kauf</span>`);
-          if (!art.allowBid && !art.allowBuy) modeTags.push(`<span class="flag-tag">Archiv</span>`);
+          if (art.allowBuy) {
+            modeTags.push(`<span class="flag-tag">Anfrage</span>`);
+          } else {
+            modeTags.push(`<span class="flag-tag">Archiv</span>`);
+          }
         }
 
         const safeThumb = safeImageSrc(art.image);
@@ -958,7 +952,7 @@
             </div>
             <div class="art-row-info">
               <div class="art-row-top">
-                <span class="mono dim">${escapeHtml(art.lot)}</span>
+                <span class="mono dim">#${escapeHtml(art.num)}</span>
                 <span class="art-row-title">${escapeHtml(art.title)}</span>
               </div>
               <div class="art-row-meta">${escapeHtml(art.medium)} · ${escapeHtml(art.dimLabel)}</div>
@@ -992,7 +986,7 @@
     cardEl.hidden = false;
 
     const idx = cmsData.artworks.findIndex((a) => a.id === art.id);
-    $("editLotLabel").textContent = `${art.lot} · #${art.num}`;
+    $("editNumLabel").textContent = `${art.num} / ${padTwo(cmsData.artworks.length)}`;
     $("editHeading").textContent = art.title;
     $("editImgPreview").src = safeImageSrc(art.image);
     $("editImgPreview").alt = art.title;
@@ -1005,7 +999,6 @@
     $("editDimLabel").value = art.dimLabel;
     $("editPrice").value = art.price !== null && art.price !== undefined ? String(art.price) : "";
     $("editDescription").value = art.description || "";
-    $("editAllowBid").checked = Boolean(art.allowBid);
     $("editAllowBuy").checked = Boolean(art.allowBuy);
     $("editSold").checked = Boolean(art.sold);
 
@@ -1024,11 +1017,7 @@
       return;
     }
     const priceText = formatEuro(art.price);
-    const mode = art.allowBid
-      ? "Gebot & Anfrage offen"
-      : art.allowBuy
-        ? "Nur Kaufanfrage offen"
-        : "Archiv / nicht verkäuflich";
+    const mode = art.allowBuy ? "Werk-Anfrage offen" : "Archiv / nicht verkäuflich";
     el.textContent = `${priceText} · ${mode}`;
   }
 
@@ -1051,7 +1040,7 @@
   function deleteArtwork(id) {
     const art = cmsData.artworks.find((a) => a.id === id);
     if (!art) return;
-    const confirmed = window.confirm(`Werk „${art.title}“ (${art.lot}) wirklich löschen?`);
+    const confirmed = window.confirm(`Werk „${art.title}“ (#${art.num}) wirklich löschen?`);
     if (!confirmed) return;
 
     const idx = cmsData.artworks.findIndex((a) => a.id === id);
@@ -1138,7 +1127,7 @@
       $(id).addEventListener("change", () => onArtworkInputChanged(true));
     });
 
-    ["editAllowBid", "editAllowBuy", "editSold"].forEach((id) => {
+    ["editAllowBuy", "editSold"].forEach((id) => {
       $(id).addEventListener("change", () => onArtworkInputChanged(true));
     });
 
@@ -1174,12 +1163,11 @@
   function openNewArtModal() {
     pendingNewArtImage = "";
     const nextNum = padTwo(cmsData.artworks.length + 1);
-    $("newArtLotPreview").textContent = `NEUES WERK · LOT ${nextNum}`;
+    $("newArtNumPreview").textContent = `NEUES WERK · #${nextNum}`;
     $("newArtForm").reset();
     $("newArtMedium").value = "Öl auf Leinwand";
     $("newArtWidth").value = "80";
     $("newArtHeight").value = "100";
-    $("newArtAllowBid").checked = true;
     $("newArtAllowBuy").checked = true;
     $("newArtSold").checked = false;
     $("newArtPreviewWrap").hidden = true;
@@ -1246,7 +1234,6 @@
       const newArt = {
         id: uniqueId,
         num: nextNum,
-        lot: `LOT ${nextNum}`,
         title,
         medium: $("newArtMedium").value.trim() || "Öl auf Leinwand",
         category: $("newArtCategory").value || "oel",
@@ -1256,7 +1243,6 @@
         image,
         description: $("newArtDesc").value.trim(),
         price,
-        allowBid: $("newArtAllowBid").checked,
         allowBuy: $("newArtAllowBuy").checked,
         sold: $("newArtSold").checked
       };
@@ -1278,7 +1264,7 @@
       // Only show success toast if localStorage write actually succeeded!
       const savedOk = saveCmsToLocalStorage(true);
       if (savedOk) {
-        showToast(`„${newArt.title}“ (${newArt.lot}) hinzugefügt & gespeichert`);
+        showToast(`„${newArt.title}“ (#${newArt.num}) hinzugefügt & gespeichert`);
       } else {
         setDirty(true);
       }
@@ -1291,7 +1277,6 @@
   function renderTextsForm() {
     $("txtHeroSubline").value = cmsData.texts.heroSubline || "";
     $("txtExhibitionNote").value = cmsData.texts.exhibitionNote || "";
-    $("txtAuctionSubline").value = cmsData.texts.auctionSubline || "";
     $("txtManifestoQuote").value = cmsData.texts.manifestoQuote || "";
     $("txtManifestoP1").value = cmsData.texts.manifestoParagraphs[0] || "";
     $("txtManifestoP2").value = cmsData.texts.manifestoParagraphs[1] || "";
@@ -1319,7 +1304,6 @@
     [
       "txtHeroSubline",
       "txtExhibitionNote",
-      "txtAuctionSubline",
       "txtManifestoQuote",
       "txtManifestoP1",
       "txtManifestoP2",
@@ -1356,7 +1340,7 @@
     const options = [`<option value="">Kein Werk verknüpft</option>`].concat(
       cmsData.artworks.map(
         (a) =>
-          `<option value="${escapeHtml(a.id)}">${escapeHtml(a.lot)} — ${escapeHtml(a.title)}</option>`
+          `<option value="${escapeHtml(a.id)}">#${escapeHtml(a.num)} — ${escapeHtml(a.title)}</option>`
       )
     );
     sel.innerHTML = options.join("");

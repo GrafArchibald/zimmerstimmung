@@ -28,8 +28,7 @@ window.ZIMMER_DATA = {
       "Meine Ölbilder entstehen meist auf Grundlage von Fotografien. Doch das Foto ist für mich nur der Ausgangspunkt. Auf der Leinwand entwickle ich daraus meine eigene Interpretation.",
       "Meine Bilder sind für mich eine Art visuelles Tagebuch. Ein Tagebuch aus Freundschaften, gemeinsamen Erlebnissen und Erinnerungen. So wird jedes Bild zu mehr als einem Porträt."
     ],
-    auctionSubline: "Unverbindliche Gebots- & Werk-Anfrage · Keine Direktbestellung",
-    impressumExtra: "Alle Werke sind urheberrechtlich geschützte Originale von Pauline Huettner. Anfragen und Gebote über diese Website sind unverbindlich."
+    impressumExtra: "Alle Werke sind urheberrechtlich geschützte Originale von Pauline Huettner. Werk-Anfragen über diese Website sind unverbindlich."
   },
 
   // 15 Original Works — exact cm dimensions, no invented prices
@@ -37,7 +36,6 @@ window.ZIMMER_DATA = {
     {
       id: "abhaengen",
       num: "01",
-      lot: "LOT 01",
       title: "Abhängen",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -47,14 +45,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/abhaengen.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "champagnerlaune",
       num: "02",
-      lot: "LOT 02",
       title: "Champagnerlaune",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -64,14 +60,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/champagnerlaune.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "weissbierlover",
       num: "03",
-      lot: "LOT 03",
       title: "Weißbierlover",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -81,14 +75,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/weissbierlover.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "die-eigentliche-party",
       num: "04",
-      lot: "LOT 04",
       title: "Die eigentliche Party",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -98,14 +90,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/die-eigentliche-party.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "erste-zigarette",
       num: "05",
-      lot: "LOT 05",
       title: "Erste Zigarette",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -115,14 +105,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/erste-zigarette.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "rauchen",
       num: "06",
-      lot: "LOT 06",
       title: "Rauchen",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -132,14 +120,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/rauchen.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "frau-mit-zigarette",
       num: "07",
-      lot: "LOT 07",
       title: "Frau mit Zigarette",
       medium: "Acryl auf Leinwand",
       category: "acryl",
@@ -149,14 +135,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/frau-mit-zigarette.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "leni",
       num: "08",
-      lot: "LOT 08",
       title: "Leni verkatert in München 25.08.26",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -166,14 +150,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/leni.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "elena",
       num: "09",
-      lot: "LOT 09",
       title: "Elena",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -183,14 +165,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/elena.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "oskar",
       num: "10",
-      lot: "LOT 10",
       title: "Oskar",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -200,14 +180,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/oskar.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "julie",
       num: "11",
-      lot: "LOT 11",
       title: "Julie",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -217,14 +195,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/julie.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "dorothee",
       num: "12",
-      lot: "LOT 12",
       title: "Dorothee",
       medium: "Acryl auf Leinwand",
       category: "acryl",
@@ -234,14 +210,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/dorothee.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "ralf",
       num: "13",
-      lot: "LOT 13",
       title: "Ralf",
       medium: "Öl auf Leinwand",
       category: "oel",
@@ -251,14 +225,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/ralf.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "pauline-und-ralf",
       num: "14",
-      lot: "LOT 14",
       title: "Pauline und Ralf",
       medium: "Kohle auf Papier",
       category: "kohle",
@@ -268,14 +240,12 @@ window.ZIMMER_DATA = {
       image: "assets/img/pauline-und-ralf.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     },
     {
       id: "blick-nach-links",
       num: "15",
-      lot: "LOT 15",
       title: "Blick nach links",
       medium: "Acryl auf Leinwand",
       category: "acryl",
@@ -285,7 +255,6 @@ window.ZIMMER_DATA = {
       image: "assets/img/blick-nach-links.jpg",
       description: "",
       price: null,
-      allowBid: true,
       allowBuy: true,
       sold: false
     }

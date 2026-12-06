@@ -52,7 +52,6 @@
     return {
       id: art.id || `werk-${index + 1}`,
       num: numStr,
-      lot: art.lot || `LOT ${numStr}`,
       title: art.title || "Ohne Titel",
       medium: art.medium || "Öl auf Leinwand",
       category: art.category || "oel",
@@ -62,7 +61,6 @@
       image: art.image || "",
       description: typeof art.description === "string" ? art.description : "",
       price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null,
-      allowBid: typeof art.allowBid === "boolean" ? art.allowBid : true,
       allowBuy: typeof art.allowBuy === "boolean" ? art.allowBuy : true,
       sold: typeof art.sold === "boolean" ? art.sold : false
     };
@@ -148,48 +146,16 @@
       };
     }
 
-    if (art.allowBid && art.allowBuy) {
+    if (art.allowBuy !== false) {
       return {
         priceFormatted,
         priceDisplay,
         cardPriceText: priceDisplay,
         cardPriceClass: priceFormatted ? "" : "is-muted",
-        statusText: inquired
-          ? "Anfrage vorgemerkt · Persönliche Rückmeldung"
-          : `${priceDisplay} · Gebot & Kaufanfrage offen`,
-        ctaLabel: "Gebot / Anfrage →",
+        statusText: inquired ? `${priceDisplay} · Anfrage vorgemerkt` : priceDisplay,
+        ctaLabel: "Anfragen →",
         canInquire: true,
-        mode: "bid-buy"
-      };
-    }
-
-    if (art.allowBid && !art.allowBuy) {
-      return {
-        priceFormatted,
-        priceDisplay,
-        cardPriceText: priceDisplay,
-        cardPriceClass: priceFormatted ? "" : "is-muted",
-        statusText: inquired
-          ? "Anfrage vorgemerkt · Persönliche Rückmeldung"
-          : `${priceDisplay} · Freies Gebot offen`,
-        ctaLabel: "Gebot / Anfrage →",
-        canInquire: true,
-        mode: "bid"
-      };
-    }
-
-    if (!art.allowBid && art.allowBuy) {
-      return {
-        priceFormatted,
-        priceDisplay,
-        cardPriceText: priceDisplay,
-        cardPriceClass: priceFormatted ? "" : "is-muted",
-        statusText: inquired
-          ? "Anfrage vorgemerkt · Persönliche Rückmeldung"
-          : `${priceDisplay} · Kaufanfrage offen`,
-        ctaLabel: "Kaufanfrage →",
-        canInquire: true,
-        mode: "buy"
+        mode: "available"
       };
     }
 
@@ -244,13 +210,12 @@
     setElText("heroWordmark", brand);
     setElText("heroSubline", texts.heroSubline || "");
     setElText("heroExhibitionNote", texts.exhibitionNote || "");
-    setElText("auctionSubline", texts.auctionSubline || "");
     setElText("exploreHandle", igHandle);
     setElText("atelierQuote", texts.manifestoQuote || "");
     setElText("footerArtistName", artistName);
     setElText(
-      "bidDisclaimer",
-      `Keine Direktbestellung — unverbindliche Anfrage an ${email}.`
+      "inquiryDisclaimer",
+      `Keine Direktbestellung — unverbindliche Werk-Anfrage an ${email}.`
     );
 
     setElHref("headerIgLink", igUrl, "Instagram ↗");
@@ -336,7 +301,6 @@
   function syncAllUI() {
     syncTextsAndMeta();
     renderCatalog();
-    renderAuction();
     renderExploreGrid();
     if (state.view === "ausstellung") {
       renderExhibition();
@@ -401,7 +365,6 @@
     if (viewId === "ausstellung") {
       renderExhibition();
     }
-    if (viewId === "auktion") renderAuction();
     if (viewId === "explore") {
       renderExploreGrid();
       if (state.activeIgCode) loadIgEmbed(state.activeIgCode);
@@ -418,10 +381,10 @@
       return;
     }
 
-    const bidBtn = e.target.closest("[data-open-bid]");
-    if (bidBtn) {
+    const inquiryBtn = e.target.closest("[data-open-inquiry]");
+    if (inquiryBtn) {
       e.stopPropagation();
-      if (!bidBtn.disabled) openBidModal(bidBtn.dataset.openBid);
+      if (!inquiryBtn.disabled) openInquiryModal(inquiryBtn.dataset.openInquiry);
       return;
     }
 
@@ -760,68 +723,7 @@
   }
 
   // ========================================================================
-  // 3. AUKTION & ANFRAGEN
-  // ========================================================================
-  function renderAuction() {
-    const list = document.getElementById("auctionList");
-    const countLabel = document.getElementById("auctionCountLabel");
-
-    const visibleLots = DATA.artworks.filter((a) => a.allowBid || a.allowBuy || a.sold);
-    if (countLabel) {
-      const openCount = visibleLots.filter((a) => !a.sold).length;
-      countLabel.textContent = `${visibleLots.length} Originale · ${openCount} verfügbar`;
-    }
-
-    list.innerHTML = visibleLots
-      .map((art) => {
-        const inquired = state.inquiredIds.has(art.id);
-        const avail = getArtworkAvailability(art, inquired);
-        const descHtml =
-          art.description && art.description.trim()
-            ? `<p class="lot-desc">${esc(art.description.trim())}</p>`
-            : "";
-
-        return `
-          <article class="lot-row">
-            <div class="lot-thumb" data-open-art="${esc(art.id)}">
-              <img src="${esc(safeImageSrc(art.image))}" alt="${esc(art.title)}" loading="lazy" decoding="async" />
-            </div>
-            <div class="lot-body">
-              <div>
-                <div class="mono" style="color: var(--ink-dim);">${esc(art.lot)} · ${esc(art.dimLabel)}</div>
-                <h3 class="lot-title">${esc(art.title)}</h3>
-                <div class="mono" style="color: var(--ink-dim);">${esc(art.medium)}</div>
-                ${descHtml}
-              </div>
-
-              <div class="lot-status-line">
-                ${
-                  avail.mode === "sold"
-                    ? "<strong>Verkauft</strong>"
-                    : avail.priceFormatted
-                    ? `<strong>${esc(avail.priceFormatted)}</strong> · ${esc(
-                        avail.statusText.replace(`${avail.priceFormatted} · `, "")
-                      )}`
-                    : esc(avail.statusText)
-                }
-              </div>
-
-              <div class="lot-actions">
-                <button
-                  class="action-btn ${avail.canInquire ? "" : "is-disabled"}"
-                  ${avail.canInquire ? `data-open-bid="${esc(art.id)}"` : "disabled"}
-                >${esc(avail.ctaLabel)}</button>
-                <button class="text-link" data-jump-room="${esc(art.id)}">Ausstellung</button>
-              </div>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-  }
-
-  // ========================================================================
-  // 4. MINIMALIST INSTAGRAM EXPLORE
+  // 3. MINIMALIST INSTAGRAM EXPLORE
   // ========================================================================
   function renderExploreGrid() {
     const grid = document.getElementById("exploreGrid");
@@ -992,10 +894,10 @@
     const inquireBtn = document.getElementById("fsInquireBtn");
     if (avail.canInquire) {
       inquireBtn.style.display = "";
-      inquireBtn.textContent = art.allowBid ? "Anfragen →" : "Kaufanfrage →";
+      inquireBtn.textContent = "Anfragen →";
       inquireBtn.onclick = () => {
         closeFullscreenViewer();
-        openBidModal(art.id);
+        openInquiryModal(art.id);
       };
     } else {
       inquireBtn.style.display = "none";
@@ -1102,7 +1004,7 @@
 
     document.getElementById("artModalImg").src = safeImageSrc(art.image);
     document.getElementById("artModalImg").alt = art.title;
-    document.getElementById("artModalLot").textContent = `${art.lot} · ${art.num}/${DATA.artworks.length}`;
+    document.getElementById("artModalNumber").textContent = `${art.num} / ${String(DATA.artworks.length).padStart(2, "0")}`;
     document.getElementById("artModalTitle").textContent = art.title;
     document.getElementById("artModalSpecs").textContent = `${art.medium} · ${art.dimLabel}`;
 
@@ -1117,14 +1019,14 @@
 
     document.getElementById("artModalStatus").textContent = avail.statusText;
 
-    const bidBtn = document.getElementById("artModalBidBtn");
-    bidBtn.textContent = avail.ctaLabel;
-    bidBtn.disabled = !avail.canInquire;
-    bidBtn.classList.toggle("is-disabled", !avail.canInquire);
-    bidBtn.onclick = avail.canInquire
+    const inquireBtn = document.getElementById("artModalInquireBtn");
+    inquireBtn.textContent = avail.ctaLabel;
+    inquireBtn.disabled = !avail.canInquire;
+    inquireBtn.classList.toggle("is-disabled", !avail.canInquire);
+    inquireBtn.onclick = avail.canInquire
       ? () => {
           closeModals();
-          openBidModal(art.id);
+          openInquiryModal(art.id);
         }
       : null;
 
@@ -1148,33 +1050,26 @@
     document.getElementById("artworkModal").classList.add("open");
   }
 
-  function openBidModal(id) {
+  function openInquiryModal(id) {
     const art = getArtwork(id);
     if (!art) return;
     const avail = getArtworkAvailability(art, state.inquiredIds.has(art.id));
     if (!avail.canInquire) return;
 
-    const isBuyOnly = !art.allowBid && art.allowBuy;
+    document.getElementById("inquiryArtworkId").value = art.id;
+    document.getElementById("inquiryModalNumber").textContent =
+      `${art.num} / ${String(DATA.artworks.length).padStart(2, "0")} · UNVERBINDLICHE WERK-ANFRAGE`;
+    document.getElementById("inquiryModalTitle").textContent = art.title;
+    document.getElementById("inquiryModalSpecs").textContent =
+      `${art.medium} · ${art.dimLabel} · ${avail.priceDisplay}`;
 
-    document.getElementById("bidArtworkId").value = art.id;
-    document.getElementById("bidModalLot").textContent = isBuyOnly
-      ? `${art.lot} · UNVERBINDLICHE KAUFANFRAGE`
-      : `${art.lot} · UNVERBINDLICHE ANFRAGE`;
-    document.getElementById("bidModalTitle").textContent = art.title;
-    document.getElementById("bidModalSpecs").textContent = `${art.medium} · ${art.dimLabel}${
-      avail.priceFormatted ? ` · ${avail.priceFormatted}` : ""
-    }`;
-
-    document.getElementById("bidForm").reset();
-    document.getElementById("bidArtworkId").value = art.id;
-    document.getElementById("bidAmountField").style.display = isBuyOnly ? "none" : "";
-    const bidSubmitBtn = document.getElementById("bidSubmitBtn");
-    bidSubmitBtn.disabled = false;
-    bidSubmitBtn.textContent = isBuyOnly
-      ? "Kaufanfrage senden →"
-      : "Anfrage senden →";
-    document.getElementById("bidConfirm").style.display = "none";
-    document.getElementById("bidModal").classList.add("open");
+    document.getElementById("inquiryForm").reset();
+    document.getElementById("inquiryArtworkId").value = art.id;
+    const submitBtn = document.getElementById("inquirySubmitBtn");
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Anfrage senden →";
+    document.getElementById("inquiryConfirm").style.display = "none";
+    document.getElementById("inquiryModal").classList.add("open");
   }
 
   async function copyTextToClipboard(text, successMsg) {
@@ -1230,61 +1125,42 @@
     }
   }
 
-  document.getElementById("bidForm").addEventListener("submit", async (e) => {
+  document.getElementById("inquiryForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
-    const art = getArtwork(document.getElementById("bidArtworkId").value);
+    const art = getArtwork(document.getElementById("inquiryArtworkId").value);
     if (!art) return;
 
-    const isBuyOnly = !art.allowBid && art.allowBuy;
-    const amountVal = isBuyOnly ? "" : document.getElementById("bidAmount").value.trim();
-    const name = document.getElementById("bidName").value.trim();
-    const email = document.getElementById("bidEmail").value.trim();
-    const note = document.getElementById("bidNote").value.trim();
+    const name = document.getElementById("inquiryName").value.trim();
+    const email = document.getElementById("inquiryEmail").value.trim();
+    const note = document.getElementById("inquiryNote").value.trim();
     const recipientEmail = (DATA.artist && DATA.artist.email) || "zimmerstimmung@gmail.com";
 
     if (!name) {
       showToast("Bitte gib deinen Namen an");
-      document.getElementById("bidName").focus();
+      document.getElementById("inquiryName").focus();
       return;
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       showToast("Bitte gib eine gültige E-Mail-Adresse an");
-      document.getElementById("bidEmail").focus();
+      document.getElementById("inquiryEmail").focus();
       return;
     }
-    if (amountVal) {
-      const parsedAmount = Number(amountVal);
-      if (!Number.isFinite(parsedAmount) || parsedAmount < 1) {
-        showToast("Bitte gib einen gültigen Gebotsbetrag ein");
-        document.getElementById("bidAmount").focus();
-        return;
-      }
-    }
 
-    const priceFormatted = formatPrice(art.price);
-    const bidDisplay = amountVal ? `€ ${Number(amountVal).toLocaleString("de-DE")}` : "";
-    const bidLine = amountVal ? `Mein unverbindliches Gebot: ${bidDisplay}\n` : "";
-    const subject = amountVal
-      ? `Gebots-Anfrage ${art.lot}: ${art.title} (${bidDisplay})`
-      : isBuyOnly
-      ? `Kaufanfrage ${art.lot}: ${art.title}`
-      : `Werk-Anfrage ${art.lot}: ${art.title}`;
+    const priceDisplay = formatPrice(art.price) || "Preis auf Anfrage";
+    const subject = `Werk-Anfrage: ${art.title}`;
     const body =
       `Hallo Pauline,\n\n` +
-      `ich interessiere mich für das Werk „${art.title}“ (${art.lot}, ${art.dimLabel}, ${art.medium}${
-        priceFormatted ? `, ${priceFormatted}` : ""
-      }).\n` +
-      bidLine +
+      `ich interessiere mich für das Werk „${art.title}“ (${art.dimLabel}, ${art.medium}, Preis: ${priceDisplay}).\n` +
       (note ? `Nachricht: ${note}\n` : "") +
       `\nName: ${name}\nE-Mail: ${email}`;
 
     const mailtoHref = `mailto:${recipientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    const submitBtn = document.getElementById("bidSubmitBtn");
-    const confirmBox = document.getElementById("bidConfirm");
-    const confirmText = document.getElementById("bidConfirmText");
-    const mailtoLink = document.getElementById("bidMailto");
-    const copyBtn = document.getElementById("bidCopy");
+    const submitBtn = document.getElementById("inquirySubmitBtn");
+    const confirmBox = document.getElementById("inquiryConfirm");
+    const confirmText = document.getElementById("inquiryConfirmText");
+    const mailtoLink = document.getElementById("inquiryMailto");
+    const copyBtn = document.getElementById("inquiryCopy");
 
     mailtoLink.href = mailtoHref;
     copyBtn.onclick = () => copyTextToClipboard(body, "Anfragetext kopiert");
@@ -1299,9 +1175,9 @@
       _template: "table",
       _captcha: "false",
       Werk: art.title,
-      Lot: art.lot,
       "Maße": art.dimLabel,
-      Gebot: bidDisplay || (isBuyOnly ? "Kaufanfrage" : "Reine Werk-Anfrage"),
+      Medium: art.medium,
+      Preis: priceDisplay,
       Nachricht: note || "—"
     };
 
@@ -1309,8 +1185,7 @@
       await sendFormSubmit(recipientEmail, payload);
       state.inquiredIds.add(art.id);
       form.reset();
-      document.getElementById("bidArtworkId").value = art.id;
-      if (state.view === "auktion") renderAuction();
+      document.getElementById("inquiryArtworkId").value = art.id;
 
       confirmText.style.color = "var(--ink)";
       confirmText.textContent = `Anfrage wurde erfolgreich an ${recipientEmail} übermittelt. Pauline meldet sich persönlich.`;
@@ -1319,7 +1194,7 @@
       confirmBox.style.display = "block";
       showToast("Anfrage erfolgreich übermittelt");
     } catch (err) {
-      console.warn("FormSubmit bid inquiry failed, showing mailto fallback:", err);
+      console.warn("FormSubmit artwork inquiry failed, showing mailto fallback:", err);
       confirmText.style.color = "var(--ink)";
       confirmText.textContent = `Der direkte Versand war gerade nicht möglich. Öffne deine vorausgefüllte Anfrage direkt im E-Mail-Programm oder kopiere den Text — deine Anfrage an ${recipientEmail} geht nicht verloren.`;
       mailtoLink.className = "action-btn";
@@ -1329,7 +1204,7 @@
       showToast("Bitte über dein E-Mail-Programm absenden");
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = isBuyOnly ? "Kaufanfrage senden →" : "Anfrage senden →";
+      submitBtn.textContent = "Anfrage senden →";
     }
   });
 
@@ -1434,7 +1309,7 @@
         Verantwortliche Stelle gemäß DSGVO: ${esc(a.name)}, ${esc(a.address)} (${esc(a.email)}).
       </p>
       <p style="color: var(--ink-dim); font-size: 0.9rem;">
-        Auf der Explore-Seite werden offizielle Instagram-Embeds geladen. Angaben aus Werk- oder Gebotsanfragen werden ausschließlich zur persönlichen Beantwortung genutzt.
+        Auf der Explore-Seite werden offizielle Instagram-Embeds geladen. Angaben aus Werk- und Kontaktanfragen werden ausschließlich zur persönlichen Beantwortung genutzt.
       </p>
     `;
     document.getElementById("legalModal").classList.add("open");
@@ -1444,6 +1319,5 @@
   syncTextsAndMeta();
   renderCatalog();
   initExhibition();
-  renderAuction();
   renderExploreGrid();
 })();
