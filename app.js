@@ -1453,13 +1453,17 @@
     showToast("Kopieren nicht möglich — bitte E-Mail-Link nutzen");
   }
 
-  async function sendFormSubmit(recipientEmail, payload) {
-    const normalizedEmail = String(recipientEmail || "").trim().toLowerCase();
-    const target =
-      normalizedEmail === "zimmerstimmung@gmail.com"
-        ? "a59f8336da8e939a11a2c2bdd14d089e"
-        : encodeURIComponent(recipientEmail);
-    const endpoint = `https://formsubmit.co/ajax/${target}`;
+  async function sendWeb3Forms(payload) {
+    const endpoint = "https://api.web3forms.com/submit";
+    const accessKey =
+      (DATA.artist && DATA.artist.web3formsKey) || "f957770b-1f2e-48a6-9083-4c4e6b766efb";
+    const requestPayload = Object.assign(
+      {
+        access_key: accessKey,
+        from_name: "Zimmerstimmung Website"
+      },
+      payload
+    );
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
     try {
@@ -1469,14 +1473,14 @@
           "Content-Type": "application/json",
           Accept: "application/json"
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(requestPayload),
         signal: controller ? controller.signal : undefined
       });
       let result = null;
       try {
         result = await response.json();
       } catch (_) {}
-      if (!response.ok || (result && String(result.success) === "false")) {
+      if (!response.ok || !(result && result.success === true)) {
         throw new Error((result && result.message) || `HTTP ${response.status}`);
       }
       return result;
@@ -1529,20 +1533,19 @@
     submitBtn.textContent = "Wird gesendet …";
 
     const payload = {
+      subject,
       name,
       email,
-      _subject: subject,
-      _template: "table",
-      _captcha: "false",
+      replyto: email,
       Werk: art.title,
       "Maße": art.dimLabel,
-      Medium: art.medium,
+      Technik: art.medium,
       Preis: priceDisplay,
       Nachricht: note || "—"
     };
 
     try {
-      await sendFormSubmit(recipientEmail, payload);
+      await sendWeb3Forms(payload);
       state.inquiredIds.add(art.id);
       form.reset();
       document.getElementById("inquiryArtworkId").value = art.id;
@@ -1554,7 +1557,7 @@
       confirmBox.style.display = "block";
       showToast("Anfrage erfolgreich übermittelt");
     } catch (err) {
-      console.warn("FormSubmit artwork inquiry failed, showing mailto fallback:", err);
+      console.warn("Web3Forms artwork inquiry failed, showing mailto fallback:", err);
       confirmText.style.color = "var(--ink)";
       confirmText.textContent = `Der direkte Versand war gerade nicht möglich. Öffne deine vorausgefüllte Anfrage direkt im E-Mail-Programm oder kopiere den Text — deine Anfrage an ${recipientEmail} geht nicht verloren.`;
       mailtoLink.className = "action-btn";
@@ -1609,16 +1612,15 @@
     submitBtn.textContent = "Wird gesendet …";
 
     const payload = {
+      subject,
       name,
       email,
-      _subject: subject,
-      _template: "table",
-      _captcha: "false",
+      replyto: email,
       Nachricht: msg
     };
 
     try {
-      await sendFormSubmit(recipientEmail, payload);
+      await sendWeb3Forms(payload);
       form.reset();
       confirmText.style.color = "var(--ink)";
       confirmText.textContent = `Anfrage wurde erfolgreich an ${recipientEmail} übermittelt. Pauline meldet sich persönlich.`;
@@ -1627,7 +1629,7 @@
       confirmBox.style.display = "block";
       showToast("Anfrage erfolgreich übermittelt");
     } catch (err) {
-      console.warn("FormSubmit contact message failed, showing mailto fallback:", err);
+      console.warn("Web3Forms contact message failed, showing mailto fallback:", err);
       confirmText.style.color = "var(--ink)";
       confirmText.textContent = `Der direkte Versand war gerade nicht möglich. Öffne deine vorausgefüllte Nachricht direkt im E-Mail-Programm oder kopiere den Text — deine Anfrage an ${recipientEmail} geht nicht verloren.`;
       mailtoLink.className = "action-btn";
