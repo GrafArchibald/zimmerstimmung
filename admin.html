@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>zimmerstimmung. — Admin CMS</title>
+  <meta name="robots" content="noindex, nofollow" />
+
+  <!-- Strictly 2 Fonts: Archivo (Heavy Swiss Grotesque) + Space Mono (Crisp Catalog Labels) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+
+  <!-- Architectural vertical grid lines matching public site -->
+  <div class="bg-columns" aria-hidden="true">
+    <span></span><span></span><span></span><span></span>
+  </div>
+
+  <!-- ======================================================================
+       PIN GATE OVERLAY
+       ====================================================================== -->
+  <div id="pinGate" class="pin-gate" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
+    <div class="pin-panel">
+      <div class="pin-panel-head">
+        <span class="brand-word">zimmerstimmung.</span>
+        <span class="mono dim">ADMIN · CMS</span>
+      </div>
+
+      <h1 id="pinGateTitle" class="pin-heading">Zugang.</h1>
+      <p class="pin-sub mono">
+        Standard-PIN: 2026 — in den Einstellungen änderbar
+      </p>
+
+      <form id="pinForm" class="pin-form" autocomplete="off">
+        <div class="field">
+          <label for="pinInput">PIN eingeben</label>
+          <input
+            id="pinInput"
+            type="password"
+            inputmode="numeric"
+            placeholder="••••"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <div id="pinError" class="pin-error mono" role="alert" aria-live="polite"></div>
+        <button type="submit" class="action-btn full-width">Entsperren →</button>
+      </form>
+
+      <div class="pin-footer">
+        <a href="index.html" class="text-link">← Zurück zur Website</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       ADMIN APPLICATION SHELL
+       ====================================================================== -->
+  <div id="adminShell" class="admin-shell" hidden>
+
+    <!-- Sticky Swiss Editorial Top Bar -->
+    <header class="admin-header">
+      <div class="admin-header-inner">
+        <div class="admin-brand-group">
+          <span class="brand-word">zimmerstimmung.</span>
+          <span class="mono admin-tag">ADMIN</span>
+        </div>
+
+        <nav class="admin-tabs" aria-label="CMS Bereiche">
+          <button class="admin-tab active" data-tab="artworks" type="button">
+            Werke <span id="tabCountArtworks" class="tab-count">(15)</span>
+          </button>
+          <button class="admin-tab" data-tab="texts" type="button">Texte</button>
+          <button class="admin-tab" data-tab="explore" type="button">
+            Explore <span id="tabCountExplore" class="tab-count">(12)</span>
+          </button>
+          <button class="admin-tab" data-tab="publish" type="button">Veröffentlichen</button>
+        </nav>
+
+        <div class="admin-top-actions">
+          <span id="saveStateBadge" class="mono save-state">Synchron</span>
+          <button id="topSaveBtn" class="action-btn" type="button">Speichern (Live-Vorschau)</button>
+          <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost">Website ansehen ↗</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-main">
+
+      <!-- ====================================================================
+           TAB 1: WERKE VERWALTEN (ARTWORKS)
+           ==================================================================== -->
+      <section id="panel-artworks" class="cms-panel active" aria-label="Werke verwalten">
+        <div class="panel-bar">
+          <div>
+            <h1 class="section-heading">Werke.</h1>
+            <p class="mono dim panel-sub">Reihenfolge, Preise, Verfügbarkeit &amp; neue Arbeiten verwalten</p>
+          </div>
+          <div class="panel-bar-actions">
+            <div class="minimal-tabs" id="artCategoryFilter">
+              <button class="tab-text active" data-filter="all" type="button">Alle</button>
+              <button class="tab-text" data-filter="oel" type="button">Öl</button>
+              <button class="tab-text" data-filter="acryl" type="button">Acryl</button>
+              <button class="tab-text" data-filter="kohle" type="button">Kohle</button>
+            </div>
+            <button id="openNewArtModalBtn" class="action-btn" type="button">+ Neues Werk hochladen</button>
+          </div>
+        </div>
+
+        <div class="artworks-workspace">
+          <!-- Left Column: Artwork Inventory List -->
+          <div class="artwork-list-col">
+            <div class="list-meta-bar mono">
+              <span id="artListSummary">15 Werke</span>
+              <span class="dim">Klick zum Bearbeiten</span>
+            </div>
+            <div id="artworkList" class="artwork-list" role="listbox" aria-label="Werkliste"></div>
+          </div>
+
+          <!-- Right Column: Artwork Detail Editor -->
+          <div class="artwork-editor-col" id="artworkEditorCol">
+            <div id="artworkEditorEmpty" class="editor-empty mono dim" hidden>
+              Wähle links ein Werk aus oder lade ein neues Werk hoch.
+            </div>
+
+            <div id="artworkEditorCard" class="editor-card">
+              <div class="editor-card-head">
+                <div>
+                  <span id="editLotLabel" class="mono dim">LOT 01</span>
+                  <h2 id="editHeading" class="editor-title">Abhängen</h2>
+                </div>
+                <div class="editor-head-controls">
+                  <button id="editMoveUpBtn" class="icon-btn" type="button" title="Nach oben verschieben" aria-label="Nach oben">↑</button>
+                  <button id="editMoveDownBtn" class="icon-btn" type="button" title="Nach unten verschieben" aria-label="Nach unten">↓</button>
+                  <button id="editDeleteBtn" class="icon-btn danger" type="button" title="Werk löschen" aria-label="Werk löschen">Löschen</button>
+                </div>
+              </div>
+
+              <div class="editor-media-row">
+                <div class="editor-thumb-box">
+                  <img id="editImgPreview" src="" alt="Werk-Vorschau" />
+                </div>
+                <div class="editor-media-controls">
+                  <div class="field">
+                    <label for="editImagePath">Bildpfad oder URL</label>
+                    <input id="editImagePath" type="text" placeholder="assets/img/werk.jpg" />
+                  </div>
+                  <div class="dropzone compact" id="editDropzone" tabindex="0" role="button" aria-label="Neues Bild für dieses Werk hochladen">
+                    <input id="editFileInput" type="file" accept="image/*" hidden />
+                    <span class="mono">Bild ersetzen — hier ablegen oder klicken</span>
+                    <span id="editCompressionInfo" class="mono dim small-note">Max. 1200 px · JPEG 0.82 (automatisch komprimiert)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="editTitle">Titel</label>
+                  <input id="editTitle" type="text" required />
+                </div>
+
+                <div class="field">
+                  <label for="editMedium">Medium / Technik</label>
+                  <input id="editMedium" type="text" placeholder="Öl auf Leinwand" />
+                </div>
+
+                <div class="field">
+                  <label for="editCategory">Kategorie</label>
+                  <select id="editCategory">
+                    <option value="oel">Öl (oel)</option>
+                    <option value="acryl">Acryl (acryl)</option>
+                    <option value="kohle">Kohle (kohle)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="editWidthCm">Breite (cm)</label>
+                  <input id="editWidthCm" type="number" min="1" step="1" />
+                </div>
+
+                <div class="field">
+                  <label for="editHeightCm">Höhe (cm)</label>
+                  <input id="editHeightCm" type="number" min="1" step="1" />
+                </div>
+
+                <div class="field">
+                  <label for="editDimLabel">Format-Anzeige (automatisch)</label>
+                  <input id="editDimLabel" type="text" readonly class="readonly-input" />
+                </div>
+
+                <div class="field">
+                  <label for="editPrice">Preis (€) — leer = Preis auf Anfrage</label>
+                  <input id="editPrice" type="number" min="0" step="10" placeholder="Preis auf Anfrage" />
+                </div>
+
+                <div class="field full">
+                  <label for="editDescription">Beschreibung / Werknotiz (optional)</label>
+                  <textarea id="editDescription" rows="3" placeholder="Kurze Geschichte zum Bild, Rahmung oder Ausstellungsnotiz..."></textarea>
+                </div>
+              </div>
+
+              <!-- Sharp Swiss Toggle Switches -->
+              <div class="toggle-group">
+                <label class="toggle-row" for="editAllowBid">
+                  <div>
+                    <div class="toggle-title">Bieten erlaubt</div>
+                    <div class="mono dim small-note">Zeigt „Gebot / Anfrage“ auf Website &amp; Auktion</div>
+                  </div>
+                  <input id="editAllowBid" type="checkbox" class="swiss-toggle" />
+                </label>
+
+                <label class="toggle-row" for="editAllowBuy">
+                  <div>
+                    <div class="toggle-title">Kaufanfrage erlaubt</div>
+                    <div class="mono dim small-note">Ermöglicht direkte Kaufanfrage für dieses Werk</div>
+                  </div>
+                  <input id="editAllowBuy" type="checkbox" class="swiss-toggle" />
+                </label>
+
+                <label class="toggle-row" for="editSold">
+                  <div>
+                    <div class="toggle-title">Verkauft</div>
+                    <div class="mono dim small-note">Markiert das Werk als verkauft &amp; sperrt Anfragen</div>
+                  </div>
+                  <input id="editSold" type="checkbox" class="swiss-toggle danger-toggle" />
+                </label>
+              </div>
+
+              <div class="editor-footer-bar">
+                <span id="editStatusSummary" class="mono dim"></span>
+                <button id="editorSaveBtn" class="action-btn" type="button">Speichern (Live-Vorschau)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 2: TEXTE & INHALTE (TEXTS & ARTIST)
+           ==================================================================== -->
+      <section id="panel-texts" class="cms-panel" aria-label="Texte und Inhalte">
+        <div class="panel-bar">
+          <div>
+            <h1 class="section-heading">Texte &amp; Inhalte.</h1>
+            <p class="mono dim panel-sub">Alle sichtbaren Texte, Manifest, Kontaktdaten &amp; Impressum</p>
+          </div>
+          <button class="action-btn save-trigger" type="button">Speichern (Live-Vorschau)</button>
+        </div>
+
+        <div class="cms-blocks-grid">
+          <!-- Block A: Startseite & Auktion -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim">01 / STARTSEITE &amp; AUKTION</span>
+              <h2 class="cms-block-title">Überschriften &amp; Hinweise</h2>
+            </div>
+
+            <div class="form-grid single">
+              <div class="field">
+                <label for="txtHeroSubline">Hero-Unterzeile (Startseite)</label>
+                <input id="txtHeroSubline" type="text" />
+              </div>
+
+              <div class="field">
+                <label for="txtExhibitionNote">Ausstellungs-Hinweis (Startseite)</label>
+                <input id="txtExhibitionNote" type="text" />
+              </div>
+
+              <div class="field">
+                <label for="txtAuctionSubline">Auktions-Unterzeile</label>
+                <input id="txtAuctionSubline" type="text" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Block B: Künstler-Daten & Impressum -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim">02 / KONTAKT &amp; IMPRESSUM</span>
+              <h2 class="cms-block-title">Künstlerin &amp; Rechtliches</h2>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="artEmail">E-Mail</label>
+                <input id="artEmail" type="email" />
+              </div>
+
+              <div class="field">
+                <label for="artPhone">Telefon</label>
+                <input id="artPhone" type="text" />
+              </div>
+
+              <div class="field full">
+                <label for="artAddress">
+                  Adresse <span class="label-note">— Nur im Impressum sichtbar</span>
+                </label>
+                <input id="artAddress" type="text" />
+                <span class="mono dim small-note">Erscheint nicht auf der Kontaktseite, ausschließlich im Impressum &amp; Datenschutz.</span>
+              </div>
+
+              <div class="field">
+                <label for="artIgHandle">Instagram Handle</label>
+                <input id="artIgHandle" type="text" placeholder="@zimmerstimmung" />
+              </div>
+
+              <div class="field">
+                <label for="artIgUrl">Instagram Profil-URL</label>
+                <input id="artIgUrl" type="url" placeholder="https://www.instagram.com/zimmerstimmung/" />
+              </div>
+
+              <div class="field full">
+                <label for="txtImpressumExtra">Impressum Zusatztext (optional)</label>
+                <textarea id="txtImpressumExtra" rows="3" placeholder="z. B. USt-IdNr., Kleingewerbe-Hinweis oder zusätzliche Angaben"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Block C: Atelier / Manifest -->
+          <div class="cms-block full-span">
+            <div class="cms-block-head">
+              <span class="mono dim">03 / ATELIER &amp; MANIFEST</span>
+              <h2 class="cms-block-title">Über Zimmerstimmung</h2>
+            </div>
+
+            <div class="form-grid single">
+              <div class="field">
+                <label for="txtManifestoQuote">Manifest-Zitat (Große Leitzeile)</label>
+                <textarea id="txtManifestoQuote" rows="2"></textarea>
+              </div>
+
+              <div class="manifesto-paragraphs-grid">
+                <div class="field">
+                  <label for="txtManifestoP1">Absatz 1</label>
+                  <textarea id="txtManifestoP1" rows="4"></textarea>
+                </div>
+                <div class="field">
+                  <label for="txtManifestoP2">Absatz 2</label>
+                  <textarea id="txtManifestoP2" rows="4"></textarea>
+                </div>
+                <div class="field">
+                  <label for="txtManifestoP3">Absatz 3</label>
+                  <textarea id="txtManifestoP3" rows="4"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 3: INSTAGRAM EXPLORE VERWALTEN
+           ==================================================================== -->
+      <section id="panel-explore" class="cms-panel" aria-label="Instagram Explore verwalten">
+        <div class="panel-bar">
+          <div>
+            <h1 class="section-heading">Explore.</h1>
+            <p class="mono dim panel-sub">Instagram Reels &amp; Posts für den Explore-Bereich hinzufügen oder entfernen</p>
+          </div>
+          <button class="action-btn save-trigger" type="button">Speichern (Live-Vorschau)</button>
+        </div>
+
+        <div class="explore-admin-grid">
+          <!-- Add new Instagram Reel / Post -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim">NEUER EINTRAG</span>
+              <h2 class="cms-block-title">Reel oder Post hinzufügen</h2>
+            </div>
+
+            <form id="addIgForm" class="form-grid">
+              <div class="field full">
+                <label for="igNewUrl">Instagram Reel- oder Post-URL</label>
+                <input
+                  id="igNewUrl"
+                  type="url"
+                  placeholder="https://www.instagram.com/zimmerstimmung/reel/CODE/ oder /p/CODE/"
+                  required
+                />
+                <span id="igUrlParseStatus" class="mono dim small-note">Erkennt automatisch /reel/CODE/ und /p/CODE/</span>
+              </div>
+
+              <div class="field">
+                <label for="igNewType">Typ (auto-erkannt)</label>
+                <select id="igNewType">
+                  <option value="reel">Reel</option>
+                  <option value="post">Post</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="igNewDate">Datum</label>
+                <input id="igNewDate" type="text" placeholder="06.12.26" />
+              </div>
+
+              <div class="field full">
+                <label for="igNewTitle">Titel</label>
+                <input id="igNewTitle" type="text" placeholder="z. B. Neues Werk im Atelier" required />
+              </div>
+
+              <div class="field full">
+                <label for="igNewRelatedArt">Verknüpftes Werk (setzt Cover-Vorschau)</label>
+                <select id="igNewRelatedArt"></select>
+              </div>
+
+              <div class="field full">
+                <label for="igNewCover">Cover-Bild (Pfad oder URL)</label>
+                <input id="igNewCover" type="text" placeholder="assets/img/abhaengen.jpg" />
+              </div>
+
+              <div class="field full">
+                <label for="igNewCaption">Caption (optional)</label>
+                <textarea id="igNewCaption" rows="2" placeholder="#zimmerstimmung"></textarea>
+              </div>
+
+              <div class="field full">
+                <button type="submit" class="action-btn full-width">+ Zu Explore hinzufügen</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Existing Explore Items List -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim" id="exploreListCount">12 EINTRÄGE</span>
+              <h2 class="cms-block-title">Aktive Reels &amp; Posts</h2>
+            </div>
+            <div id="exploreAdminList" class="explore-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 4: VERÖFFENTLICHEN & EINSTELLUNGEN
+           ==================================================================== -->
+      <section id="panel-publish" class="cms-panel" aria-label="Speichern und Veröffentlichen">
+        <div class="panel-bar">
+          <div>
+            <h1 class="section-heading">Veröffentlichen.</h1>
+            <p class="mono dim panel-sub">Live-Vorschau, data.js Export, GitHub-Direktpublikation &amp; Sicherheit</p>
+          </div>
+        </div>
+
+        <div class="cms-blocks-grid">
+
+          <!-- 1. Local Live Preview -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim">01 / LIVE-VORSCHAU</span>
+              <h2 class="cms-block-title">Lokal speichern &amp; testen</h2>
+            </div>
+            <p class="block-copy">
+              Speichert alle Änderungen sofort im Browser-Speicher (<code>zimmerstimmung_cms_v1</code>). Öffne danach die Website, um alle Texte, Preise und Bilder direkt live zu prüfen.
+            </p>
+            <div id="storageStats" class="mono dim storage-stat-line">Speicherverbrauch: —</div>
+            <div class="btn-row">
+              <button id="publishSaveBtn" class="action-btn" type="button">Speichern (Live-Vorschau)</button>
+              <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost">Website ansehen ↗</a>
+            </div>
+          </div>
+
+          <!-- 2. Download data.js -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim">02 / MANUELLES UPDATE</span>
+              <h2 class="cms-block-title">data.js herunterladen</h2>
+            </div>
+            <p class="block-copy">
+              Erzeugt eine fertige, direkt einsetzbare <code>data.js</code>-Datei mit allen geänderten Werken, Preisen, Bildern und Texten. Ersetze damit einfach die bestehende <code>data.js</code> in GitHub.
+            </p>
+            <div class="btn-row">
+              <button id="downloadDataJsBtn" class="action-btn" type="button">data.js herunterladen ↓</button>
+              <button id="copyDataJsBtn" class="action-btn ghost" type="button">Code kopieren</button>
+            </div>
+          </div>
+
+          <!-- 3. Direct GitHub Publish -->
+          <div class="cms-block full-span">
+            <div class="cms-block-head">
+              <span class="mono dim">03 / GITHUB PAGES AUTO-DEPLOY</span>
+              <h2 class="cms-block-title">Direkt auf GitHub veröffentlichen (GitHub API)</h2>
+            </div>
+            <p class="block-copy">
+              Aktualisiert <code>data.js</code> direkt über die GitHub REST API (<code>PUT /repos/{owner}/{repo}/contents/data.js</code>). Nach dem Commit baut GitHub Pages die Live-Website in ca. 30–60 Sekunden automatisch neu.
+            </p>
+
+            <form id="githubPublishForm" class="form-grid">
+              <div class="field">
+                <label for="ghOwner">GitHub Benutzername / Owner</label>
+                <input id="ghOwner" type="text" placeholder="z. B. paulinehuettner" required />
+              </div>
+
+              <div class="field">
+                <label for="ghRepo">Repository-Name</label>
+                <input id="ghRepo" type="text" placeholder="z. B. zimmerstimmung" required />
+              </div>
+
+              <div class="field">
+                <label for="ghBranch">Branch</label>
+                <input id="ghBranch" type="text" value="main" placeholder="main" required />
+              </div>
+
+              <div class="field">
+                <label for="ghCommitMsg">Commit-Nachricht</label>
+                <input id="ghCommitMsg" type="text" value="CMS Update via zimmerstimmung admin" />
+              </div>
+
+              <div class="field full">
+                <label for="ghToken">GitHub Personal Access Token (Contents: Read &amp; Write)</label>
+                <input id="ghToken" type="password" placeholder="github_pat_... oder ghp_..." autocomplete="off" required />
+              </div>
+
+              <div class="field full">
+                <label class="inline-check" for="ghRemember">
+                  <input id="ghRemember" type="checkbox" class="swiss-checkbox" />
+                  <span class="mono">GitHub-Einstellungen inkl. Token lokal in diesem Browser merken</span>
+                </label>
+              </div>
+
+              <div class="field full">
+                <div class="btn-row">
+                  <button id="ghPublishBtn" type="submit" class="action-btn">Direkt auf GitHub veröffentlichen →</button>
+                  <button id="ghSaveCfgBtn" type="button" class="action-btn ghost">Einstellungen merken</button>
+                </div>
+              </div>
+            </form>
+
+            <div id="ghStatusBox" class="gh-status mono" hidden></div>
+          </div>
+
+          <!-- 4. Security / PIN -->
+          <div class="cms-block">
+            <div class="cms-block-head">
+              <span class="mono dim">04 / SICHERHEIT</span>
+              <h2 class="cms-block-title">Admin-PIN ändern</h2>
+            </div>
+
+            <form id="changePinForm" class="form-grid single">
+              <div class="field">
+                <label for="pinCurrent">Aktueller PIN</label>
+                <input id="pinCurrent" type="password" inputmode="numeric" required />
+              </div>
+              <div class="field">
+                <label for="pinNew">Neuer PIN (mind. 4 Zeichen)</label>
+                <input id="pinNew" type="password" inputmode="numeric" minlength="4" required />
+              </div>
+              <div class="field">
+                <label for="pinConfirm">Neuen PIN bestätigen</label>
+                <input id="pinConfirm" type="password" inputmode="numeric" minlength="4" required />
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="action-btn">PIN aktualisieren</button>
+                <button id="lockAdminBtn" type="button" class="action-btn ghost">Admin sperren</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 5. Factory Reset -->
+          <div class="cms-block danger-block">
+            <div class="cms-block-head">
+              <span class="mono dim">05 / ZURÜCKSETZEN</span>
+              <h2 class="cms-block-title">Werkseinstellungen</h2>
+            </div>
+            <p class="block-copy">
+              Löscht alle lokal gespeicherten CMS-Änderungen (<code>zimmerstimmung_cms_v1</code>) und stellt den Originalzustand aus <code>data.js</code> wieder her.
+            </p>
+            <div class="btn-row">
+              <button id="resetDefaultsBtn" type="button" class="action-btn danger-btn">Auf Werkseinstellungen zurücksetzen</button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       MODAL: NEUES WERK HOCHLADEN
+       ====================================================================== -->
+  <div class="modal-backdrop" id="newArtModal" role="dialog" aria-modal="true" aria-labelledby="newArtModalTitle">
+    <div class="modal-box">
+      <button class="modal-x" id="closeNewArtModal" type="button" aria-label="Schließen">×</button>
+
+      <div class="mono dim" id="newArtLotPreview" style="margin-bottom: 0.35rem;">LOT 16</div>
+      <h2 id="newArtModalTitle" class="section-heading modal-heading">Neues Werk hochladen.</h2>
+
+      <form id="newArtForm" class="form-grid">
+        <div class="field full">
+          <label>Bilddatei (Drag &amp; Drop oder Auswählen)</label>
+          <div class="dropzone" id="newArtDropzone" tabindex="0" role="button" aria-label="Bild hochladen">
+            <input id="newArtFileInput" type="file" accept="image/*" hidden />
+            <div id="newArtPreviewWrap" class="dropzone-preview" hidden>
+              <img id="newArtPreviewImg" src="" alt="Vorschau neues Werk" />
+            </div>
+            <span class="mono">Bild hier ablegen oder Datei wählen</span>
+            <span id="newArtCompressInfo" class="mono dim small-note">Wird automatisch auf max. 1200 px (JPEG 0.82) optimiert</span>
+          </div>
+        </div>
+
+        <div class="field full">
+          <label for="newArtImageUrl">Alternativ: Bildpfad oder Bild-URL</label>
+          <input id="newArtImageUrl" type="text" placeholder="assets/img/mein-werk.jpg oder https://..." />
+        </div>
+
+        <div class="field full">
+          <label for="newArtTitle">Titel *</label>
+          <input id="newArtTitle" type="text" placeholder="z. B. Mitternacht in Schwabing" required />
+        </div>
+
+        <div class="field">
+          <label for="newArtMedium">Medium</label>
+          <input id="newArtMedium" type="text" value="Öl auf Leinwand" required />
+        </div>
+
+        <div class="field">
+          <label for="newArtCategory">Kategorie</label>
+          <select id="newArtCategory">
+            <option value="oel">Öl (oel)</option>
+            <option value="acryl">Acryl (acryl)</option>
+            <option value="kohle">Kohle (kohle)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="newArtWidth">Breite (cm) *</label>
+          <input id="newArtWidth" type="number" min="1" step="1" value="80" required />
+        </div>
+
+        <div class="field">
+          <label for="newArtHeight">Höhe (cm) *</label>
+          <input id="newArtHeight" type="number" min="1" step="1" value="100" required />
+        </div>
+
+        <div class="field full">
+          <label for="newArtPrice">Preis (€) — leer lassen für „Preis auf Anfrage“</label>
+          <input id="newArtPrice" type="number" min="0" step="10" placeholder="Preis auf Anfrage" />
+        </div>
+
+        <div class="field full">
+          <label for="newArtDesc">Beschreibung (optional)</label>
+          <textarea id="newArtDesc" rows="2" placeholder="Kurze Beschreibung zum Werk..."></textarea>
+        </div>
+
+        <div class="field full">
+          <div class="inline-toggle-bar">
+            <label class="inline-check">
+              <input id="newArtAllowBid" type="checkbox" class="swiss-checkbox" checked />
+              <span class="mono">Bieten erlaubt</span>
+            </label>
+            <label class="inline-check">
+              <input id="newArtAllowBuy" type="checkbox" class="swiss-checkbox" checked />
+              <span class="mono">Kaufanfrage erlaubt</span>
+            </label>
+            <label class="inline-check">
+              <input id="newArtSold" type="checkbox" class="swiss-checkbox" />
+              <span class="mono">Verkauft</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field full">
+          <button type="submit" class="action-btn full-width">Werk hinzufügen &amp; speichern →</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="adminToast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

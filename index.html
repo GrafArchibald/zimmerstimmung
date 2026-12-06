@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>zimmerstimmung. — Pauline Huettner</title>
+  <meta name="description" content="Zimmerstimmung — Figurative Ölmalerei von Pauline Huettner." />
+
+  <!-- Strictly 2 Fonts: Archivo (Heavy Swiss Grotesque) + Space Mono (Crisp Catalog Labels) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Architectural vertical grid lines aligned to the editorial frame -->
+  <div class="bg-columns" aria-hidden="true">
+    <span></span><span></span><span></span><span></span>
+  </div>
+
+  <!-- Minimal Noir Header -->
+  <header class="site-header">
+    <div class="header-grid">
+      <div class="brand-word" id="headerBrand" data-nav="start" role="button" tabindex="0">zimmerstimmung.</div>
+
+      <button class="mobile-toggle" id="mobileToggle" aria-expanded="false" aria-controls="mainNav">Menü</button>
+
+      <nav class="site-nav" aria-label="Hauptnavigation">
+        <ul class="nav-list" id="mainNav">
+          <li><button class="nav-link active" data-nav="start">Werke</button></li>
+          <li><button class="nav-link" data-nav="ausstellung">Ausstellung</button></li>
+          <li><button class="nav-link" data-nav="auktion">Auktion</button></li>
+          <li><button class="nav-link" data-nav="explore">Explore</button></li>
+          <li><button class="nav-link" data-nav="atelier">Atelier</button></li>
+          <li class="nav-mobile-only">
+            <a class="nav-mobile-ext" id="mobileIgLink" href="https://www.instagram.com/zimmerstimmung/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+          </li>
+        </ul>
+      </nav>
+
+      <a class="header-right" id="headerIgLink" href="https://www.instagram.com/zimmerstimmung/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ====================================================================
+         VIEW 1: START & WERKE (MINIMALIST, DARK, QUIET)
+         ==================================================================== -->
+    <section id="view-start" class="view-section active">
+      <div class="container hero-noir">
+        <div class="hero-top-row">
+          <h1 class="hero-wordmark" id="heroWordmark">zimmerstimmung.</h1>
+          <span class="hero-year">©2026</span>
+        </div>
+
+        <div class="hero-subrow">
+          <div class="hero-quiet-meta">
+            <span class="hero-arrow-mark" aria-hidden="true">↘</span>
+            <span class="mono" id="heroSubline">Pauline Huettner · Ölmalerei · München</span>
+            <span class="mono" id="heroExhibitionNote">Ausstellung 08.–12.12.26 · Werkstatt Galerie</span>
+          </div>
+          <div class="hero-actions">
+            <button class="text-link" data-nav="ausstellung">Ausstellung begehen →</button>
+            <button class="text-link" data-nav="auktion">Gebot anfragen →</button>
+          </div>
+        </div>
+
+        <div class="hero-stage-image" id="heroStageBox" data-open-art="abhaengen">
+          <img id="heroStageImg" src="assets/img/abhaengen.jpg" alt="Abhängen — Öl auf Leinwand, 110 × 70 cm" />
+        </div>
+        <div class="hero-caption-bar mono">
+          <span id="heroCaptionLeft">01 / Abhängen — Öl auf Leinwand</span>
+          <span id="heroCaptionRight">110 × 70 cm</span>
+        </div>
+      </div>
+
+      <!-- Asymmetric Editorial Works Grid -->
+      <div class="container works-section">
+        <div class="section-bar">
+          <h2 class="section-heading">Werke.</h2>
+          <div class="minimal-tabs" id="catalogFilterBar">
+            <button class="tab-text active" data-filter="all">Alle (15)</button>
+            <button class="tab-text" data-filter="oel">Öl (11)</button>
+            <button class="tab-text" data-filter="acryl">Acryl (3)</button>
+            <button class="tab-text" data-filter="kohle">Kohle (1)</button>
+          </div>
+        </div>
+
+        <div class="noir-grid" id="catalogGrid"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 2: VIRTUELLE AUSSTELLUNG — EIN DURCHGEHENDER RAUM (MASSSTAB 1:1)
+         ==================================================================== -->
+    <section id="view-ausstellung" class="view-section">
+      <div class="container exhibition-wrap">
+        <div class="exhibition-topbar">
+          <h2 class="section-heading">Ausstellung.</h2>
+          <span class="mono exhibition-meta" id="exhibitionTopMeta">Maßstab 1:1 · 15 Werke</span>
+        </div>
+      </div>
+
+      <div class="gallery-viewport">
+        <div class="gallery-scroll" id="galleryScroll">
+          <div class="gallery-wall-track">
+            <div class="gallery-dark-wall" id="galleryWall"></div>
+            <div class="gallery-dark-floor"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="exhibition-controls">
+          <span class="mono exhibition-scale-label" id="exhibitionScaleLabel">1:1 · 15 Werke</span>
+
+          <div
+            class="exhibition-progress-track"
+            id="exhibitionTrack"
+            role="slider"
+            aria-label="Ausstellungsposition"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            tabindex="0"
+          >
+            <div class="exhibition-progress-rail">
+              <div class="exhibition-progress-thumb" id="exhibitionThumb"></div>
+            </div>
+          </div>
+
+          <div class="exhibition-nav-btns">
+            <button class="exhibition-nav-btn" id="wallPrev" aria-label="Nach links">←</button>
+            <button class="exhibition-nav-btn" id="wallNext" aria-label="Nach rechts">→</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 3: AUKTION & ANFRAGEN
+         ==================================================================== -->
+    <section id="view-auktion" class="view-section">
+      <div class="container auction-wrap">
+        <div class="section-bar">
+          <div>
+            <h2 class="section-heading">Auktion.</h2>
+            <p class="mono section-subline" id="auctionSubline">
+              Unverbindliche Gebots- &amp; Werk-Anfrage · Keine Direktbestellung
+            </p>
+          </div>
+          <span class="mono" style="color: var(--ink-dim);" id="auctionCountLabel">15 Originale · Freies Gebot</span>
+        </div>
+
+        <div class="auction-list" id="auctionList"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 4: INSTAGRAM EXPLORE (MINIMALISTISCH)
+         ==================================================================== -->
+    <section id="view-explore" class="view-section">
+      <div class="container explore-wrap">
+        <div class="section-bar">
+          <div>
+            <h2 class="section-heading">Explore.</h2>
+            <p class="mono section-subline" id="exploreHandle">@zimmerstimmung</p>
+          </div>
+
+          <div class="minimal-tabs" id="exploreFilterBar">
+            <button class="tab-text active" data-efilter="all">Alle (12)</button>
+            <button class="tab-text" data-efilter="reel">Reels (6)</button>
+            <button class="tab-text" data-efilter="post">Posts (6)</button>
+          </div>
+        </div>
+
+        <div class="explore-split">
+          <!-- Minimal Embedded Reel / Post Player -->
+          <div class="ig-player-box">
+            <div class="ig-player-bar mono">
+              <span id="stageTitle">Vernissage 09.12</span>
+              <span id="stageDate" style="color: var(--ink-dim);">05.12.26</span>
+            </div>
+            <div class="ig-frame-container" id="igFrameContainer"></div>
+            <div class="ig-player-foot">
+              <button class="text-link" id="stageJumpArt">Werk ansehen →</button>
+              <a class="text-link" id="stageIgLink" href="https://www.instagram.com/zimmerstimmung/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+            </div>
+          </div>
+
+          <!-- Minimal Dark Grid -->
+          <div class="ig-grid" id="exploreGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 5: ATELIER (ÜBER & KONTAKT — OHNE PRIVATE ADRESSE)
+         ==================================================================== -->
+    <section id="view-atelier" class="view-section">
+      <div class="container atelier-wrap">
+        <div class="atelier-grid">
+          <div class="atelier-portrait">
+            <img id="atelierPortraitImg" src="assets/img/portrait-pauline.jpg" alt="Pauline Huettner" />
+          </div>
+
+          <div>
+            <div class="mono" style="color: var(--ink-dim); margin-bottom: 1rem;">Über Zimmerstimmung</div>
+            <p class="atelier-quote" id="atelierQuote">
+              „Ich male Menschen, die mir nah sind. Freunde, Begegnungen und Momente, die mir etwas bedeuten.“
+            </p>
+            <div class="atelier-text" id="atelierParagraphs">
+              <p>
+                Es sind Szenen aus meinem Leben, die ich festhalten möchte – nicht unbedingt, weil sie außergewöhnlich sind, sondern weil sie für mich besonders sind.
+              </p>
+              <p>
+                Meine Ölbilder entstehen meist auf Grundlage von Fotografien. Doch das Foto ist für mich nur der Ausgangspunkt. Auf der Leinwand entwickle ich daraus meine eigene Interpretation.
+              </p>
+              <p>
+                Meine Bilder sind für mich eine Art visuelles Tagebuch. Ein Tagebuch aus Freundschaften, gemeinsamen Erlebnissen und Erinnerungen. So wird jedes Bild zu mehr als einem Porträt.
+              </p>
+              <p class="atelier-signature">Pauline Huettner</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="contact-grid">
+          <div>
+            <h3 class="section-heading contact-heading">Kontakt.</h3>
+            <div class="contact-links mono">
+              <a id="contactEmailLink" href="mailto:zimmerstimmung@gmail.com">zimmerstimmung@gmail.com</a>
+              <a id="contactIgLink" href="https://www.instagram.com/zimmerstimmung/" target="_blank" rel="noopener noreferrer">@zimmerstimmung ↗</a>
+            </div>
+          </div>
+
+          <form id="contactForm" class="form-grid">
+            <div class="field">
+              <label for="cName">Name</label>
+              <input id="cName" type="text" required />
+            </div>
+            <div class="field">
+              <label for="cEmail">E-Mail</label>
+              <input id="cEmail" type="email" required />
+            </div>
+            <div class="field full">
+              <label for="cMsg">Nachricht</label>
+              <textarea id="cMsg" rows="3" required></textarea>
+            </div>
+            <div class="field full">
+              <button type="submit" id="contactSubmitBtn" class="action-btn">Anfrage senden →</button>
+            </div>
+            <div class="field full" id="contactConfirm" style="display: none; margin-top: 0.75rem; padding-top: 1.15rem; border-top: 1px solid var(--line-strong);">
+              <p id="contactConfirmText" style="font-size: 0.92rem; color: var(--ink); margin-bottom: 1rem;"></p>
+              <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                <a id="contactMailto" class="action-btn ghost" href="#">Per E-Mail-Programm öffnen ↗</a>
+                <button type="button" id="contactCopy" class="action-btn ghost">Text kopieren</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span class="mono footer-copy">
+        <span id="secretAdminTrigger" class="secret-trigger">©2026 zimmerstimmung</span> · <span id="footerArtistName">Pauline Huettner</span>
+      </span>
+      <div class="footer-nav">
+        <a id="footerEmailLink" href="mailto:zimmerstimmung@gmail.com">zimmerstimmung@gmail.com</a>
+        <a id="footerIgLink" href="https://www.instagram.com/zimmerstimmung/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <button id="openImpressumBtn">Impressum</button>
+        <button id="openDatenschutzBtn">Datenschutz</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL 1: WERK-ANSICHT -->
+  <div class="modal-backdrop" id="artworkModal" role="dialog" aria-modal="true" aria-labelledby="artModalTitle">
+    <div class="modal-box">
+      <button class="modal-x" data-close="artworkModal" aria-label="Schließen">×</button>
+      <div class="art-modal-layout">
+        <div class="art-modal-frame" id="artModalFrame" role="button" tabindex="0" aria-label="Werk im Vollbild ansehen">
+          <img id="artModalImg" src="" alt="" />
+          <span class="art-modal-zoom-hint mono">VOLLBILD ⤢</span>
+        </div>
+        <div>
+          <div class="mono" style="color: var(--ink-dim); margin-bottom: 0.45rem;" id="artModalLot"></div>
+          <h3 class="section-heading art-modal-title" id="artModalTitle"></h3>
+          <p class="mono" style="color: var(--ink-dim); margin-bottom: 1.25rem;" id="artModalSpecs"></p>
+          <p class="art-modal-desc" id="artModalDesc" style="display: none;"></p>
+          <p class="mono art-modal-status" id="artModalStatus">
+            Preis auf Anfrage · Freies Gebot möglich
+          </p>
+          <div class="art-modal-actions">
+            <button class="action-btn" id="artModalBidBtn">Gebot / Anfrage →</button>
+            <button class="action-btn ghost" id="artModalFullscreenBtn">Vollbild ansehen ⤢</button>
+            <button class="action-btn ghost" id="artModalRoomBtn">In der Ausstellung ansehen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: GEBOT / ANFRAGE -->
+  <div class="modal-backdrop" id="bidModal" role="dialog" aria-modal="true" aria-labelledby="bidModalTitle">
+    <div class="modal-box" style="max-width: 600px;">
+      <button class="modal-x" data-close="bidModal" aria-label="Schließen">×</button>
+      <div class="mono" style="color: var(--ink-dim); margin-bottom: 0.35rem;" id="bidModalLot"></div>
+      <h3 class="section-heading" style="font-size: clamp(1.4rem, 3vw, 1.85rem); margin-bottom: 0.4rem;" id="bidModalTitle"></h3>
+      <p class="mono" style="color: var(--ink-dim); margin-bottom: 1.75rem;" id="bidModalSpecs"></p>
+
+      <form id="bidForm" class="form-grid">
+        <input type="hidden" id="bidArtworkId" />
+
+        <div class="field full" id="bidAmountField">
+          <label for="bidAmount">Dein unverbindliches Gebot in € (optional)</label>
+          <input id="bidAmount" type="number" min="1" step="10" placeholder="Leer lassen für reine Werk-Anfrage" />
+        </div>
+        <div class="field">
+          <label for="bidName">Name</label>
+          <input id="bidName" type="text" required />
+        </div>
+        <div class="field">
+          <label for="bidEmail">E-Mail</label>
+          <input id="bidEmail" type="email" required />
+        </div>
+        <div class="field full">
+          <label for="bidNote">Nachricht (optional)</label>
+          <textarea id="bidNote" rows="3" placeholder="z. B. Besichtigung in München oder Fragen zum Werk"></textarea>
+        </div>
+        <div class="field full">
+          <p class="mono" id="bidDisclaimer" style="color: var(--ink-dim); margin-bottom: 0.75rem; font-size: 0.65rem;">
+            Keine Direktbestellung — unverbindliche Anfrage an zimmerstimmung@gmail.com.
+          </p>
+          <button type="submit" id="bidSubmitBtn" class="action-btn" style="width: 100%; justify-content: center;">Anfrage senden →</button>
+        </div>
+      </form>
+
+      <div id="bidConfirm" style="display: none; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line-strong);">
+        <p id="bidConfirmText" style="font-size: 0.92rem; color: var(--ink); margin-bottom: 1rem;"></p>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+          <a id="bidMailto" class="action-btn ghost" href="#">Per E-Mail-Programm öffnen ↗</a>
+          <button type="button" id="bidCopy" class="action-btn ghost">Text kopieren</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: LEGAL -->
+  <div class="modal-backdrop" id="legalModal" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width: 640px;">
+      <button class="modal-x" data-close="legalModal" aria-label="Schließen">×</button>
+      <div id="legalContent"></div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN ARTWORK VIEWER -->
+  <div class="fs-viewer" id="fullscreenViewer" role="dialog" aria-modal="true" aria-label="Vollbildansicht">
+    <div class="fs-topbar">
+      <span class="mono fs-counter" id="fsCounter">01 / 15</span>
+      <div class="fs-top-actions">
+        <button type="button" class="fs-ctrl-btn mono" id="fsZoomBtn" aria-label="Detail-Zoom umschalten">ZOOM +</button>
+        <button type="button" class="fs-ctrl-btn fs-close-btn" id="fsCloseBtn" aria-label="Vollbild schließen">×</button>
+      </div>
+    </div>
+
+    <button type="button" class="fs-nav fs-prev" id="fsPrevBtn" aria-label="Vorheriges Werk">←</button>
+    <button type="button" class="fs-nav fs-next" id="fsNextBtn" aria-label="Nächstes Werk">→</button>
+
+    <div class="fs-stage" id="fsStage">
+      <img id="fsImg" src="" alt="" draggable="false" />
+    </div>
+
+    <div class="fs-bottombar">
+      <div class="fs-caption mono" id="fsCaption"></div>
+      <button type="button" class="text-link" id="fsInquireBtn">Anfragen →</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
