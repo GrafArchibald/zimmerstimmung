@@ -302,9 +302,126 @@ a {
    VIEW 1: START & WERKE (MINIMALIST NOIR EDITORIAL)
    ========================================================================== */
 .hero-noir {
-  padding-top: clamp(2.5rem, 5.5vw, 4.5rem);
+  padding-top: clamp(2rem, 4.5vw, 3.75rem);
   padding-bottom: clamp(2.5rem, 4.5vw, 4rem);
   border-bottom: 1px solid var(--line);
+}
+
+/* Live Exhibition Architectural Strip (auto-hides after endIso) */
+.exhibition-strip {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1.25rem 2rem;
+  padding: 1.1rem 1.35rem;
+  margin-bottom: clamp(1.75rem, 3.5vw, 2.75rem);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elevated);
+}
+
+.exhibition-strip[hidden] {
+  display: none;
+}
+
+.exhibition-strip-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.exhibition-strip-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--ink-dim);
+  font-size: 0.66rem;
+}
+
+.exhibition-live-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  flex-shrink: 0;
+  animation: exPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes exPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.exhibition-strip-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+}
+
+.exhibition-strip-title {
+  font-family: var(--font-main);
+  font-weight: 900;
+  font-size: clamp(1.05rem, 1.8vw, 1.35rem);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.exhibition-strip-partner {
+  color: var(--ink-dim);
+  font-size: 0.7rem;
+}
+
+.exhibition-strip-partner a {
+  color: var(--ink);
+  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 1px;
+  transition: opacity 0.2s;
+}
+
+.exhibition-strip-partner a:hover {
+  opacity: 0.65;
+}
+
+.exhibition-strip-venue {
+  color: var(--ink-dim);
+  font-size: 0.68rem;
+}
+
+.exhibition-strip-right {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+  flex-shrink: 0;
+}
+
+.exhibition-strip-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  padding-right: 1.35rem;
+  border-right: 1px solid var(--line);
+}
+
+.exhibition-timer-label {
+  color: var(--ink-dim);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+}
+
+.exhibition-timer-digits {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.exhibition-strip-btn {
+  padding: 0.65rem 1.05rem;
+  font-size: 0.68rem;
 }
 
 .hero-top-row {
@@ -950,6 +1067,96 @@ a {
   line-height: 1.25;
 }
 
+/* Bilderbibliothek (Explore Photo Library) */
+.library-section {
+  margin-top: clamp(3.25rem, 6vw, 4.75rem);
+}
+
+.library-section[hidden] {
+  display: none;
+}
+
+.library-section.is-standalone {
+  margin-top: 0;
+}
+
+.library-bar {
+  margin-bottom: 2rem;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.25rem 1.5rem;
+  align-items: start;
+}
+
+.library-tile {
+  cursor: pointer;
+}
+
+.library-tile-img {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #0d0d0d;
+  transition: border-color 0.25s;
+}
+
+.library-tile:hover .library-tile-img {
+  border-color: var(--line-strong);
+}
+
+.library-tile-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.7s var(--ease);
+}
+
+.library-tile:hover .library-tile-img img {
+  transform: scale(1.03);
+}
+
+.library-tile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.7rem;
+}
+
+.library-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.library-tile-title {
+  font-family: var(--font-main);
+  font-weight: 800;
+  font-size: 0.96rem;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.library-tile-date {
+  color: var(--ink-dim);
+  font-size: 0.66rem;
+  flex-shrink: 0;
+}
+
+.library-tile-caption {
+  font-size: 0.84rem;
+  color: var(--ink-dim);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* ==========================================================================
    VIEW 4: ATELIER (ÜBER PAULINE & KONTAKT)
    ========================================================================== */
@@ -1200,6 +1407,144 @@ a {
   gap: 0.75rem;
 }
 
+/* Exhibition Invitation Popup Modal */
+.exhibition-modal-box {
+  max-width: 980px;
+}
+
+.exhibition-modal-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.92fr) 1.08fr;
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  align-items: start;
+}
+
+.exhibition-poster-frame {
+  border: 1px solid var(--line);
+  background: #070707;
+  overflow: hidden;
+}
+
+.exhibition-poster-frame img {
+  width: 100%;
+  height: auto;
+  max-height: 74vh;
+  object-fit: contain;
+  display: block;
+}
+
+.exhibition-modal-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.exhibition-popup-kicker {
+  color: var(--ink-dim);
+  font-size: 0.66rem;
+  margin-bottom: 0.5rem;
+}
+
+.exhibition-popup-sub {
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin-bottom: 0.3rem;
+}
+
+.exhibition-popup-title {
+  font-size: clamp(1.65rem, 3vw, 2.45rem);
+  line-height: 0.98;
+  margin-bottom: 0.7rem;
+}
+
+.exhibition-popup-partner {
+  color: var(--ink-dim);
+  font-size: 0.7rem;
+  margin-bottom: 1.25rem;
+}
+
+.exhibition-popup-partner a {
+  color: var(--ink);
+  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 1px;
+  transition: opacity 0.2s;
+}
+
+.exhibition-popup-partner a:hover {
+  opacity: 0.65;
+}
+
+.exhibition-popup-countdown {
+  padding: 0.95rem 1.05rem;
+  border: 1px solid var(--line-strong);
+  background: #070707;
+  margin-bottom: 1.25rem;
+}
+
+.exhibition-popup-digits {
+  font-size: clamp(0.95rem, 1.8vw, 1.2rem);
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.35rem;
+}
+
+.exhibition-details-list {
+  border-top: 1px solid var(--line);
+  margin-bottom: 1.15rem;
+}
+
+.exhibition-detail-row {
+  display: grid;
+  grid-template-columns: 98px 1fr;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+}
+
+.exhibition-detail-key {
+  color: var(--ink-dim);
+  font-size: 0.63rem;
+  letter-spacing: 0.09em;
+}
+
+.exhibition-detail-val {
+  font-size: 0.88rem;
+  color: var(--ink);
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.exhibition-detail-val span {
+  color: var(--ink-dim);
+  font-size: 0.84rem;
+}
+
+.exhibition-maps-link {
+  width: fit-content;
+  margin-top: 0.25rem;
+  font-size: 0.66rem;
+}
+
+.exhibition-popup-note {
+  font-size: 0.9rem;
+  color: var(--ink);
+  line-height: 1.5;
+  margin-bottom: 1.35rem;
+}
+
+.exhibition-popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 /* ==========================================================================
    FOOTER
    ========================================================================== */
@@ -1283,7 +1628,21 @@ a {
   .noir-card:nth-child(3n + 2) { margin-top: 0; }
   .explore-split { grid-template-columns: 1fr; }
   .ig-player-box { max-width: 440px; }
-  .atelier-grid, .contact-grid, .art-modal-layout { grid-template-columns: 1fr; }
+  .atelier-grid, .contact-grid, .art-modal-layout, .exhibition-modal-layout { grid-template-columns: 1fr; }
+  .exhibition-strip {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .exhibition-strip-right {
+    justify-content: space-between;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line);
+  }
+  .exhibition-strip-timer {
+    align-items: flex-start;
+    padding-right: 0;
+    border-right: none;
+  }
 }
 
 /* ==========================================================================
@@ -1396,8 +1755,44 @@ a {
 
   /* Hero scaled cleanly for 390px — ZERO horizontal overflow */
   .hero-noir {
-    padding-top: 1.75rem;
+    padding-top: 1.4rem;
     padding-bottom: 2.25rem;
+  }
+
+  .exhibition-strip {
+    padding: 0.95rem 1rem;
+    margin-bottom: 1.35rem;
+    gap: 0.85rem;
+  }
+
+  .exhibition-strip-right {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .exhibition-timer-digits {
+    font-size: 0.74rem;
+    white-space: normal;
+  }
+
+  .exhibition-strip-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .exhibition-poster-frame img {
+    max-height: 48vh;
+  }
+
+  .exhibition-detail-row {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+
+  .exhibition-popup-actions .action-btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .hero-top-row {
@@ -1557,6 +1952,24 @@ a {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.2rem;
+  }
+
+  .library-section {
+    margin-top: 2.5rem;
+  }
+
+  .library-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.15rem 0.85rem;
+  }
+
+  .library-tile-top {
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .library-tile-title {
+    font-size: 0.84rem;
   }
 
   /* Atelier & Forms */

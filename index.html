@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261206" />
 </head>
 <body>
 
@@ -49,6 +49,31 @@
          ==================================================================== -->
     <section id="view-start" class="view-section active">
       <div class="container hero-noir">
+        <!-- Live Exhibition Architectural Strip (auto-hides after endIso) -->
+        <div class="exhibition-strip" id="exhibitionBanner" hidden>
+          <div class="exhibition-strip-main">
+            <div class="exhibition-strip-kicker mono">
+              <span class="exhibition-live-dot" aria-hidden="true"></span>
+              <span id="bannerKicker">LIVE AUSSTELLUNG · 08.–12.12.26</span>
+            </div>
+            <div class="exhibition-strip-headline">
+              <strong class="exhibition-strip-title" id="bannerTitle">PICTURES &amp; CARPETS</strong>
+              <span class="exhibition-strip-partner mono">
+                mit <a id="bannerPartnerLink" href="https://www.instagram.com/monelrugs/" target="_blank" rel="noopener noreferrer">@monelrugs ↗</a>
+              </span>
+              <span class="exhibition-strip-venue mono" id="bannerVenueShort">Werkstatt Galerie München</span>
+            </div>
+          </div>
+
+          <div class="exhibition-strip-right">
+            <div class="exhibition-strip-timer">
+              <span class="exhibition-timer-label mono" id="bannerTimerLabel">VERNISSAGE · 09.12. 17:00</span>
+              <span class="exhibition-timer-digits mono" id="bannerCountdown">00T · 00STD · 00MIN · 00SEK</span>
+            </div>
+            <button type="button" class="action-btn ghost exhibition-strip-btn" id="openExhibitionPopupBtn">Plakat &amp; Infos ↗</button>
+          </div>
+        </div>
+
         <div class="hero-top-row">
           <h1 class="hero-wordmark" id="heroWordmark">zimmerstimmung.</h1>
           <span class="hero-year">©2026</span>
@@ -152,10 +177,11 @@
             <button class="tab-text active" data-efilter="all">Alle (12)</button>
             <button class="tab-text" data-efilter="reel">Reels (6)</button>
             <button class="tab-text" data-efilter="post">Posts (6)</button>
+            <button class="tab-text" data-efilter="library" id="exploreLibraryTab" hidden>Bibliothek (0)</button>
           </div>
         </div>
 
-        <div class="explore-split">
+        <div class="explore-split" id="exploreIgSplit">
           <!-- Minimal Embedded Reel / Post Player -->
           <div class="ig-player-box">
             <div class="ig-player-bar mono">
@@ -171,6 +197,17 @@
 
           <!-- Minimal Dark Grid -->
           <div class="ig-grid" id="exploreGrid"></div>
+        </div>
+
+        <!-- Bilderbibliothek (Eigene Fotos ohne Instagram) -->
+        <div class="library-section" id="exploreLibrarySection" hidden>
+          <div class="section-bar library-bar">
+            <div>
+              <h3 class="section-heading">Bilderbibliothek.</h3>
+              <p class="mono section-subline" id="exploreLibraryCount">0 Fotos</p>
+            </div>
+          </div>
+          <div class="library-grid" id="exploreLibraryGrid"></div>
         </div>
       </div>
     </section>
@@ -334,6 +371,62 @@
     </div>
   </div>
 
+  <!-- MODAL 4: EXHIBITION INVITATION POPUP (AUTO-EXPIRES AFTER 12.12.2026) -->
+  <div class="modal-backdrop" id="exhibitionPopup" role="dialog" aria-modal="true" aria-labelledby="exPopupTitle">
+    <div class="modal-box exhibition-modal-box">
+      <button class="modal-x" data-close="exhibitionPopup" aria-label="Schließen">×</button>
+      <div class="exhibition-modal-layout">
+        <div class="exhibition-poster-frame">
+          <img id="exPopupPoster" src="assets/img/plakat-ausstellung.jpg" alt="Ausstellungsplakat PICTURES &amp; CARPETS — ZIMMERSTIMMUNG × MONEL" />
+        </div>
+        <div class="exhibition-modal-info">
+          <div class="mono exhibition-popup-kicker">EINLADUNG · KOMM GERNE VORBEI!</div>
+          <div class="mono exhibition-popup-sub" id="exPopupSubtitle">ZIMMERSTIMMUNG × MONEL</div>
+          <h3 class="section-heading exhibition-popup-title" id="exPopupTitle">PICTURES &amp; CARPETS</h3>
+          <div class="mono exhibition-popup-partner">
+            Gemeinsame Ausstellung mit <a id="exPopupPartnerLink" href="https://www.instagram.com/monelrugs/" target="_blank" rel="noopener noreferrer">@monelrugs ↗</a>
+          </div>
+
+          <div class="exhibition-popup-countdown">
+            <span class="mono exhibition-timer-label" id="popupTimerLabel">COUNTDOWN BIS ZUR VERNISSAGE · 09.12. 17:00 UHR</span>
+            <div class="mono exhibition-popup-digits" id="popupCountdown">00T · 00STD · 00MIN · 00SEK</div>
+          </div>
+
+          <div class="exhibition-details-list">
+            <div class="exhibition-detail-row">
+              <span class="mono exhibition-detail-key">ZEITRAUM</span>
+              <div class="exhibition-detail-val">
+                <strong id="exPopupDates">08. – 12. Dezember 2026</strong>
+                <span id="exPopupHours">Täglich 13:00 – 18:30 Uhr · Eintritt frei</span>
+              </div>
+            </div>
+            <div class="exhibition-detail-row">
+              <span class="mono exhibition-detail-key">VERNISSAGE</span>
+              <div class="exhibition-detail-val" id="exPopupVernissage">Vernissage · 09.12. · 17:00 – 21:00 Uhr</div>
+            </div>
+            <div class="exhibition-detail-row">
+              <span class="mono exhibition-detail-key">FINISSAGE</span>
+              <div class="exhibition-detail-val" id="exPopupFinissage">Finissage · 12.12. · 09:00 – 12:00 Uhr</div>
+            </div>
+            <div class="exhibition-detail-row">
+              <span class="mono exhibition-detail-key">ORT</span>
+              <div class="exhibition-detail-val">
+                <span id="exPopupVenue">Werkstatt Galerie · Zentnerstraße 3, 80798 München</span>
+                <a id="exPopupMapsLink" class="text-link exhibition-maps-link" href="https://www.google.com/maps/search/?api=1&query=Werkstatt+Galerie+Zentnerstra%C3%9Fe+3+80798+M%C3%BCnchen" target="_blank" rel="noopener noreferrer">Route / Maps ↗</a>
+              </div>
+            </div>
+          </div>
+
+          <p class="exhibition-popup-note" id="exPopupExtraNote">DJs &amp; Getränke inklusive — komm gerne vorbei!</p>
+
+          <div class="exhibition-popup-actions">
+            <button type="button" class="action-btn" id="exhibitionPopupCloseBtn">Zur Website →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- FULLSCREEN ARTWORK VIEWER -->
   <div class="fs-viewer" id="fullscreenViewer" role="dialog" aria-modal="true" aria-label="Vollbildansicht">
     <div class="fs-topbar">
@@ -359,7 +452,7 @@
 
   <div class="toast" id="toast" role="status"></div>
 
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <script src="data.js?v=20261206"></script>
+  <script src="app.js?v=20261206"></script>
 </body>
 </html>

@@ -31,6 +31,22 @@ window.ZIMMER_DATA = {
     impressumExtra: "Alle Werke sind urheberrechtlich geschützte Originale von Pauline Huettner. Werk-Anfragen über diese Website sind unverbindlich."
   },
 
+  exhibition: {
+    title: "PICTURES & CARPETS",
+    subtitle: "ZIMMERSTIMMUNG × MONEL",
+    partnerHandle: "@monelrugs",
+    partnerUrl: "https://www.instagram.com/monelrugs/",
+    dates: "08. – 12. Dezember 2026",
+    hours: "Täglich 13:00 – 18:30 Uhr · Eintritt frei",
+    vernissageText: "Vernissage · 09.12. · 17:00 – 21:00 Uhr",
+    finissageText: "Finissage · 12.12. · 09:00 – 12:00 Uhr",
+    venue: "Werkstatt Galerie · Zentnerstraße 3, 80798 München",
+    extraNote: "DJs & Getränke inklusive — komm gerne vorbei!",
+    poster: "assets/img/plakat-ausstellung.jpg",
+    vernissageIso: "2026-12-09T17:00:00+01:00",
+    endIso: "2026-12-12T23:59:59+01:00"
+  },
+
   // 15 Original Works — exact cm dimensions, no invented prices
   artworks: [
     {
@@ -381,5 +397,7 @@ window.ZIMMER_DATA = {
       relatedArtworkId: "weissbierlover",
       url: "https://www.instagram.com/zimmerstimmung/p/DPcFbneDDLk/"
     }
-  ]
+  ],
+
+  galleryPhotos: []
 };

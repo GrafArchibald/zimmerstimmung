@@ -1069,6 +1069,72 @@ code {
 }
 
 /* Explore Admin */
+.library-admin-block {
+  margin-bottom: 1.75rem;
+}
+
+.library-admin-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 1.25rem;
+}
+
+.lib-admin-row {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  gap: 1rem;
+  align-items: start;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.lib-admin-thumb {
+  width: 76px;
+  height: 92px;
+  border: 1px solid var(--line);
+  background: #080808;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.lib-admin-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lib-admin-fields {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  gap: 0.65rem 0.75rem;
+  min-width: 0;
+}
+
+.lib-admin-fields input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.86rem;
+  color: var(--ink);
+  outline: none;
+  min-height: 38px;
+}
+
+.lib-admin-fields input:focus {
+  border-color: var(--ink);
+}
+
+.lib-admin-fields .lib-caption-input {
+  grid-column: 1 / -1;
+}
+
+.lib-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .explore-admin-grid {
   display: grid;
   grid-template-columns: minmax(300px, 440px) 1fr;
@@ -1330,6 +1396,28 @@ code {
   }
 
   .ig-admin-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .lib-admin-row {
+    grid-template-columns: 60px 1fr;
+  }
+
+  .lib-admin-thumb {
+    width: 60px;
+    height: 74px;
+  }
+
+  .lib-admin-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .lib-admin-fields input {
+    font-size: 16px;
+  }
+
+  .lib-admin-actions {
     grid-column: 1 / -1;
     justify-content: flex-end;
   }

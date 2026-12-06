@@ -4,6 +4,7 @@
 
 (function () {
   const CMS_STORAGE_KEY = "zimmerstimmung_cms_v1";
+  const EXHIBITION_SEEN_KEY = "zimmerstimmung_exhibition_seen_2026";
   const DEFAULT_DATA = JSON.parse(JSON.stringify(window.ZIMMER_DATA));
 
   function esc(str) {
@@ -66,6 +67,19 @@
     };
   }
 
+  function normalizeGalleryPhoto(photo, index) {
+    if (!photo || typeof photo !== "object") return null;
+    const image = typeof photo.image === "string" ? photo.image.trim() : "";
+    if (!image) return null;
+    return {
+      id: photo.id || `photo-${index + 1}`,
+      title: typeof photo.title === "string" ? photo.title : "",
+      caption: typeof photo.caption === "string" ? photo.caption : "",
+      date: typeof photo.date === "string" ? photo.date : "",
+      image
+    };
+  }
+
   function loadActiveData() {
     const base = JSON.parse(JSON.stringify(DEFAULT_DATA));
     try {
@@ -88,11 +102,17 @@
               }
               base.texts = mergedTexts;
             }
+            if (saved.exhibition && typeof saved.exhibition === "object") {
+              base.exhibition = Object.assign({}, base.exhibition || {}, saved.exhibition);
+            }
             if (Array.isArray(saved.artworks)) {
               base.artworks = saved.artworks.map(normalizeArtwork);
             }
             if (Array.isArray(saved.instagramItems)) {
               base.instagramItems = saved.instagramItems.slice();
+            }
+            if (Array.isArray(saved.galleryPhotos)) {
+              base.galleryPhotos = saved.galleryPhotos.map(normalizeGalleryPhoto).filter(Boolean);
             }
           }
         }
@@ -102,6 +122,9 @@
     }
 
     base.artworks = (base.artworks || []).map(normalizeArtwork);
+    base.galleryPhotos = (Array.isArray(base.galleryPhotos) ? base.galleryPhotos : [])
+      .map(normalizeGalleryPhoto)
+      .filter(Boolean);
     return base;
   }
 
@@ -114,12 +137,17 @@
     activeIgCode: (DATA.instagramItems[0] && DATA.instagramItems[0].code) || "",
     inquiredIds: new Set(),
     openArtworkId: null,
+    fullscreenMode: "artwork",
     fullscreenId: null,
     fullscreenZoomed: false
   };
 
   function getArtwork(id) {
     return DATA.artworks.find((a) => a.id === id);
+  }
+
+  function getGalleryPhoto(id) {
+    return (DATA.galleryPhotos || []).find((p) => p.id === id);
   }
 
   function formatPrice(price) {
@@ -287,21 +315,37 @@
     const igAll = DATA.instagramItems.length;
     const igReels = DATA.instagramItems.filter((i) => i.type === "reel").length;
     const igPosts = DATA.instagramItems.filter((i) => i.type === "post").length;
+    const libCount = (DATA.galleryPhotos || []).length;
     const eCounts = {
       all: `Alle (${igAll})`,
       reel: `Reels (${igReels})`,
-      post: `Posts (${igPosts})`
+      post: `Posts (${igPosts})`,
+      library: `Bibliothek (${libCount})`
     };
     document.querySelectorAll("#exploreFilterBar [data-efilter]").forEach((btn) => {
       const key = btn.dataset.efilter;
       if (eCounts[key]) btn.textContent = eCounts[key];
     });
+
+    const libTab = document.getElementById("exploreLibraryTab");
+    if (libTab) {
+      libTab.hidden = libCount === 0;
+      if (libCount === 0 && state.exploreFilter === "library") {
+        state.exploreFilter = "all";
+        document.querySelectorAll("#exploreFilterBar .tab-text").forEach((t) => {
+          t.classList.toggle("active", t.dataset.efilter === "all");
+        });
+      }
+    }
+
+    syncExhibitionBannerAndPopup();
   }
 
   function syncAllUI() {
     syncTextsAndMeta();
     renderCatalog();
     renderExploreGrid();
+    renderGalleryLibrary();
     if (state.view === "ausstellung") {
       renderExhibition();
     }
@@ -313,7 +357,13 @@
       }
     }
     if (state.fullscreenId && document.getElementById("fullscreenViewer").classList.contains("open")) {
-      if (getArtwork(state.fullscreenId)) {
+      if (state.fullscreenMode === "library") {
+        if (getGalleryPhoto(state.fullscreenId)) {
+          renderFullscreenLibraryPhoto(state.fullscreenId);
+        } else {
+          closeFullscreenViewer();
+        }
+      } else if (getArtwork(state.fullscreenId)) {
         renderFullscreenArtwork(state.fullscreenId);
       } else {
         closeFullscreenViewer();
@@ -367,6 +417,7 @@
     }
     if (viewId === "explore") {
       renderExploreGrid();
+      renderGalleryLibrary();
       if (state.activeIgCode) loadIgEmbed(state.activeIgCode);
     }
 
@@ -398,6 +449,12 @@
     const artEl = e.target.closest("[data-open-art]");
     if (artEl) {
       openArtworkModal(artEl.dataset.openArt);
+      return;
+    }
+
+    const libEl = e.target.closest("[data-open-library]");
+    if (libEl) {
+      openLibraryFullscreen(libEl.dataset.openLibrary);
     }
   });
 
@@ -805,12 +862,258 @@
     document.querySelectorAll("#exploreFilterBar .tab-text").forEach((t) => t.classList.remove("active"));
     btn.classList.add("active");
     renderExploreGrid();
+    renderGalleryLibrary();
   });
+
+  // ========================================================================
+  // 3b. EXPLORE BILDERBIBLIOTHEK (EIGENE FOTOS OHNE INSTAGRAM)
+  // ========================================================================
+  function renderGalleryLibrary() {
+    const section = document.getElementById("exploreLibrarySection");
+    const grid = document.getElementById("exploreLibraryGrid");
+    const countEl = document.getElementById("exploreLibraryCount");
+    const igSplit = document.getElementById("exploreIgSplit");
+    if (!section || !grid) return;
+
+    const photos = Array.isArray(DATA.galleryPhotos) ? DATA.galleryPhotos : [];
+    const showOnlyLibrary = state.exploreFilter === "library" && photos.length > 0;
+
+    if (igSplit) {
+      igSplit.style.display = showOnlyLibrary ? "none" : "";
+    }
+
+    if (!photos.length) {
+      section.hidden = true;
+      grid.innerHTML = "";
+      return;
+    }
+
+    section.hidden = false;
+    section.classList.toggle("is-standalone", showOnlyLibrary);
+    if (countEl) {
+      countEl.textContent = photos.length === 1 ? "1 Foto" : `${photos.length} Fotos`;
+    }
+
+    grid.innerHTML = photos
+      .map((photo) => {
+        const title = photo.title && photo.title.trim() ? photo.title.trim() : "";
+        const date = photo.date && photo.date.trim() ? photo.date.trim() : "";
+        const caption = photo.caption && photo.caption.trim() ? photo.caption.trim() : "";
+        const hasMeta = Boolean(title || date || caption);
+        return `
+          <article class="library-tile" data-open-library="${esc(photo.id)}">
+            <div class="library-tile-img">
+              <img src="${esc(safeImageSrc(photo.image))}" alt="${esc(title || "Bilderbibliothek")}" loading="lazy" decoding="async" />
+            </div>
+            ${
+              hasMeta
+                ? `<div class="library-tile-meta">
+                    ${
+                      title || date
+                        ? `<div class="library-tile-top">
+                            <span class="library-tile-title">${esc(title || "Ohne Titel")}</span>
+                            ${date ? `<span class="mono library-tile-date">${esc(date)}</span>` : ""}
+                          </div>`
+                        : ""
+                    }
+                    ${caption ? `<p class="library-tile-caption">${esc(caption)}</p>` : ""}
+                  </div>`
+                : ""
+            }
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  // ========================================================================
+  // 4. LIVE EXHIBITION BANNER, VERNISSAGE COUNTDOWN & FIRST-VISIT POPUP
+  //    Automatically hides completely after exhibition.endIso (12.12.2026)
+  // ========================================================================
+  let exhibitionTimerInterval = null;
+  let exhibitionPopupTimer = null;
+
+  function isExhibitionActive(ex) {
+    if (!ex || typeof ex !== "object" || !ex.endIso) return false;
+    const endMs = Date.parse(ex.endIso);
+    if (!Number.isFinite(endMs)) return false;
+    return Date.now() <= endMs;
+  }
+
+  function formatCountdownParts(diffMs) {
+    const totalSec = Math.max(0, Math.floor(diffMs / 1000));
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(days)}T · ${p(hours)}STD · ${p(mins)}MIN · ${p(secs)}SEK`;
+  }
+
+  function markExhibitionSeen() {
+    try {
+      localStorage.setItem(EXHIBITION_SEEN_KEY, "1");
+    } catch (_) {
+      // ignore storage errors
+    }
+  }
+
+  function hasSeenExhibitionPopup() {
+    try {
+      return Boolean(localStorage.getItem(EXHIBITION_SEEN_KEY));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function closeExhibitionPopup() {
+    const popup = document.getElementById("exhibitionPopup");
+    if (popup) popup.classList.remove("open");
+    markExhibitionSeen();
+  }
+
+  function openExhibitionPopup() {
+    const popup = document.getElementById("exhibitionPopup");
+    if (!popup || !isExhibitionActive(DATA.exhibition)) return;
+    updateExhibitionCountdown();
+    popup.classList.add("open");
+  }
+
+  function updateExhibitionCountdown() {
+    const ex = DATA.exhibition;
+    const banner = document.getElementById("exhibitionBanner");
+    const popup = document.getElementById("exhibitionPopup");
+
+    if (!isExhibitionActive(ex)) {
+      if (banner) banner.hidden = true;
+      if (popup) popup.classList.remove("open");
+      if (exhibitionTimerInterval) {
+        clearInterval(exhibitionTimerInterval);
+        exhibitionTimerInterval = null;
+      }
+      return;
+    }
+
+    const vernissageMs = Date.parse(ex.vernissageIso || "");
+    const now = Date.now();
+    const bannerLabel = document.getElementById("bannerTimerLabel");
+    const bannerDigits = document.getElementById("bannerCountdown");
+    const popupLabel = document.getElementById("popupTimerLabel");
+    const popupDigits = document.getElementById("popupCountdown");
+
+    if (Number.isFinite(vernissageMs) && now < vernissageMs) {
+      const formatted = formatCountdownParts(vernissageMs - now);
+      if (bannerLabel) bannerLabel.textContent = "VERNISSAGE · 09.12. 17:00";
+      if (bannerDigits) bannerDigits.textContent = formatted;
+      if (popupLabel) popupLabel.textContent = "COUNTDOWN BIS ZUR VERNISSAGE · 09.12. 17:00 UHR";
+      if (popupDigits) popupDigits.textContent = formatted;
+    } else {
+      const liveText = "JETZT GEÖFFNET · FINISSAGE 12.12.";
+      if (bannerLabel) bannerLabel.textContent = "AUSSTELLUNG LÄUFT";
+      if (bannerDigits) bannerDigits.textContent = liveText;
+      if (popupLabel) popupLabel.textContent = "AUSSTELLUNG LÄUFT";
+      if (popupDigits) popupDigits.textContent = liveText;
+    }
+  }
+
+  function syncExhibitionBannerAndPopup() {
+    const ex = DATA.exhibition;
+    const banner = document.getElementById("exhibitionBanner");
+    const active = isExhibitionActive(ex);
+
+    if (!active) {
+      if (banner) banner.hidden = true;
+      if (exhibitionTimerInterval) {
+        clearInterval(exhibitionTimerInterval);
+        exhibitionTimerInterval = null;
+      }
+      return;
+    }
+
+    if (banner) banner.hidden = false;
+
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val !== undefined) el.textContent = val;
+    };
+
+    const title = ex.title || "PICTURES & CARPETS";
+    const subtitle = ex.subtitle || "ZIMMERSTIMMUNG × MONEL";
+    const partnerHandle = ex.partnerHandle || "@monelrugs";
+    const partnerUrl = safeUrl(ex.partnerUrl, "https://www.instagram.com/monelrugs/");
+    const venue = ex.venue || "Werkstatt Galerie · Zentnerstraße 3, 80798 München";
+
+    setText("bannerTitle", title);
+    const bannerPartner = document.getElementById("bannerPartnerLink");
+    if (bannerPartner) {
+      bannerPartner.href = partnerUrl;
+      bannerPartner.textContent = `${partnerHandle} ↗`;
+    }
+    setText("bannerVenueShort", venue.split("·")[0].trim() + " München");
+
+    setText("exPopupSubtitle", subtitle);
+    setText("exPopupTitle", title);
+    const popupPartner = document.getElementById("exPopupPartnerLink");
+    if (popupPartner) {
+      popupPartner.href = partnerUrl;
+      popupPartner.textContent = `${partnerHandle} ↗`;
+    }
+    setText("exPopupDates", ex.dates || "");
+    setText("exPopupHours", ex.hours || "");
+    setText("exPopupVernissage", ex.vernissageText || "");
+    setText("exPopupFinissage", ex.finissageText || "");
+    setText("exPopupVenue", venue);
+    setText("exPopupExtraNote", ex.extraNote || "");
+
+    const mapsLink = document.getElementById("exPopupMapsLink");
+    if (mapsLink) {
+      mapsLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue)}`;
+    }
+
+    const posterEl = document.getElementById("exPopupPoster");
+    if (posterEl && ex.poster) {
+      const safePoster = safeImageSrc(ex.poster);
+      if (safePoster) posterEl.src = safePoster;
+      posterEl.alt = `${title} — ${subtitle}`;
+    }
+
+    updateExhibitionCountdown();
+    if (!exhibitionTimerInterval) {
+      exhibitionTimerInterval = setInterval(updateExhibitionCountdown, 1000);
+    }
+  }
+
+  function initExhibitionFeature() {
+    const openBtn = document.getElementById("openExhibitionPopupBtn");
+    if (openBtn) {
+      openBtn.addEventListener("click", openExhibitionPopup);
+    }
+
+    const closeBtn = document.getElementById("exhibitionPopupCloseBtn");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeExhibitionPopup);
+    }
+
+    syncExhibitionBannerAndPopup();
+
+    if (isExhibitionActive(DATA.exhibition) && !hasSeenExhibitionPopup()) {
+      clearTimeout(exhibitionPopupTimer);
+      exhibitionPopupTimer = setTimeout(() => {
+        if (isExhibitionActive(DATA.exhibition) && !hasSeenExhibitionPopup()) {
+          openExhibitionPopup();
+        }
+      }, 500);
+    }
+  }
 
   // ========================================================================
   // 5. MODALS
   // ========================================================================
   function closeModals() {
+    const exPopup = document.getElementById("exhibitionPopup");
+    if (exPopup && exPopup.classList.contains("open")) {
+      markExhibitionSeen();
+    }
     document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.remove("open"));
     state.openArtworkId = null;
   }
@@ -819,6 +1122,7 @@
     btn.addEventListener("click", () => {
       document.getElementById(btn.dataset.close).classList.remove("open");
       if (btn.dataset.close === "artworkModal") state.openArtworkId = null;
+      if (btn.dataset.close === "exhibitionPopup") markExhibitionSeen();
     });
   });
 
@@ -827,6 +1131,7 @@
       if (e.target === m) {
         m.classList.remove("open");
         if (m.id === "artworkModal") state.openArtworkId = null;
+        if (m.id === "exhibitionPopup") markExhibitionSeen();
       }
     });
   });
@@ -879,6 +1184,7 @@
     const total = DATA.artworks.length;
     const avail = getArtworkAvailability(art, state.inquiredIds.has(art.id));
 
+    state.fullscreenMode = "artwork";
     state.fullscreenId = art.id;
     setFullscreenZoom(false);
 
@@ -905,10 +1211,50 @@
     }
   }
 
+  function renderFullscreenLibraryPhoto(id) {
+    const photos = DATA.galleryPhotos || [];
+    const idx = photos.findIndex((p) => p.id === id);
+    if (idx === -1) return;
+    const photo = photos[idx];
+    const total = photos.length;
+
+    state.fullscreenMode = "library";
+    state.fullscreenId = photo.id;
+    setFullscreenZoom(false);
+
+    const img = document.getElementById("fsImg");
+    img.src = safeImageSrc(photo.image);
+    img.alt = photo.title || "Bilderbibliothek";
+
+    const numDisplay = String(idx + 1).padStart(2, "0");
+    document.getElementById("fsCounter").textContent = `${numDisplay} / ${String(total).padStart(2, "0")}`;
+
+    const parts = [];
+    if (photo.caption && photo.caption.trim()) parts.push(esc(photo.caption.trim()));
+    if (photo.date && photo.date.trim()) parts.push(esc(photo.date.trim()));
+    const titleStr = photo.title && photo.title.trim() ? photo.title.trim() : "Bilderbibliothek";
+    document.getElementById("fsCaption").innerHTML =
+      `<strong>${esc(titleStr)}</strong>` + (parts.length ? ` — ${parts.join(" · ")}` : "");
+
+    const inquireBtn = document.getElementById("fsInquireBtn");
+    if (inquireBtn) {
+      inquireBtn.style.display = "none";
+      inquireBtn.onclick = null;
+    }
+  }
+
   function openFullscreenViewer(id) {
     if (!getArtwork(id)) return;
     closeModals();
     renderFullscreenArtwork(id);
+    document.getElementById("fullscreenViewer").classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+
+  function openLibraryFullscreen(id) {
+    if (!getGalleryPhoto(id)) return;
+    closeModals();
+    renderFullscreenLibraryPhoto(id);
     document.getElementById("fullscreenViewer").classList.add("open");
     document.body.style.overflow = "hidden";
   }
@@ -923,7 +1269,16 @@
   }
 
   function stepFullscreen(delta) {
-    if (!DATA.artworks.length || !state.fullscreenId) return;
+    if (!state.fullscreenId) return;
+    if (state.fullscreenMode === "library") {
+      const photos = DATA.galleryPhotos || [];
+      if (!photos.length) return;
+      const idx = photos.findIndex((p) => p.id === state.fullscreenId);
+      const nextIdx = (idx + delta + photos.length) % photos.length;
+      renderFullscreenLibraryPhoto(photos[nextIdx].id);
+      return;
+    }
+    if (!DATA.artworks.length) return;
     const idx = DATA.artworks.findIndex((a) => a.id === state.fullscreenId);
     const nextIdx = (idx + delta + DATA.artworks.length) % DATA.artworks.length;
     renderFullscreenArtwork(DATA.artworks[nextIdx].id);
@@ -1320,4 +1675,6 @@
   renderCatalog();
   initExhibition();
   renderExploreGrid();
+  renderGalleryLibrary();
+  initExhibitionFeature();
 })();

@@ -44,6 +44,22 @@
     impressumExtra: ""
   };
 
+  const DEFAULT_EXHIBITION = {
+    title: "PICTURES & CARPETS",
+    subtitle: "ZIMMERSTIMMUNG × MONEL",
+    partnerHandle: "@monelrugs",
+    partnerUrl: "https://www.instagram.com/monelrugs/",
+    dates: "08. – 12. Dezember 2026",
+    hours: "Täglich 13:00 – 18:30 Uhr · Eintritt frei",
+    vernissageText: "Vernissage · 09.12. · 17:00 – 21:00 Uhr",
+    finissageText: "Finissage · 12.12. · 09:00 – 12:00 Uhr",
+    venue: "Werkstatt Galerie · Zentnerstraße 3, 80798 München",
+    extraNote: "DJs & Getränke inklusive — komm gerne vorbei!",
+    poster: "assets/img/plakat-ausstellung.jpg",
+    vernissageIso: "2026-12-09T17:00:00+01:00",
+    endIso: "2026-12-12T23:59:59+01:00"
+  };
+
   // Application State
   let cmsData = null;
   let selectedArtId = null;
@@ -402,10 +418,24 @@
     };
   }
 
+  function normalizeGalleryPhoto(photo, idx) {
+    if (!photo || typeof photo !== "object") return null;
+    const image = typeof photo.image === "string" ? photo.image.trim() : "";
+    if (!image) return null;
+    return {
+      id: photo.id || `photo-${Date.now()}-${idx + 1}`,
+      title: typeof photo.title === "string" ? photo.title : "",
+      caption: typeof photo.caption === "string" ? photo.caption : "",
+      date: typeof photo.date === "string" ? photo.date : "",
+      image
+    };
+  }
+
   function buildBaseData() {
     const base = window.ZIMMER_DATA ? deepClone(window.ZIMMER_DATA) : {};
     const baseArtist = base.artist || {};
     const baseTexts = base.texts || {};
+    const baseExhibition = Object.assign({}, DEFAULT_EXHIBITION, base.exhibition || {});
     const baseParagraphs =
       Array.isArray(baseTexts.manifestoParagraphs) && baseTexts.manifestoParagraphs.length >= 3
         ? baseTexts.manifestoParagraphs.slice(0, 3)
@@ -434,8 +464,12 @@
         manifestoParagraphs: baseParagraphs,
         impressumExtra: baseTexts.impressumExtra ?? FALLBACK_TEXTS.impressumExtra
       },
+      exhibition: baseExhibition,
       artworks: (Array.isArray(base.artworks) ? base.artworks : []).map(normalizeArtwork),
-      instagramItems: Array.isArray(base.instagramItems) ? deepClone(base.instagramItems) : []
+      instagramItems: Array.isArray(base.instagramItems) ? deepClone(base.instagramItems) : [],
+      galleryPhotos: (Array.isArray(base.galleryPhotos) ? base.galleryPhotos : [])
+        .map(normalizeGalleryPhoto)
+        .filter(Boolean)
     };
   }
 
@@ -483,12 +517,16 @@
         updatedAt: saved.updatedAt || base.updatedAt,
         artist: Object.assign({}, base.artist, saved.artist || {}),
         texts: Object.assign({}, base.texts, saved.texts || {}),
+        exhibition: Object.assign({}, base.exhibition, saved.exhibition || {}),
         artworks: Array.isArray(saved.artworks)
           ? saved.artworks.map(normalizeArtwork)
           : base.artworks,
         instagramItems: Array.isArray(saved.instagramItems)
           ? deepClone(saved.instagramItems)
-          : base.instagramItems
+          : base.instagramItems,
+        galleryPhotos: Array.isArray(saved.galleryPhotos)
+          ? saved.galleryPhotos.map(normalizeGalleryPhoto).filter(Boolean)
+          : base.galleryPhotos
       };
 
       if (
@@ -609,6 +647,23 @@
     cmsData.artist.address = $("artAddress").value.trim();
     cmsData.artist.instagramHandle = $("artIgHandle").value.trim();
     cmsData.artist.instagramUrl = $("artIgUrl").value.trim();
+
+    if ($("exTitle")) {
+      cmsData.exhibition = Object.assign({}, DEFAULT_EXHIBITION, cmsData.exhibition || {}, {
+        title: $("exTitle").value.trim(),
+        subtitle: $("exSubtitle").value.trim(),
+        partnerHandle: $("exPartnerHandle").value.trim(),
+        partnerUrl: $("exPartnerUrl").value.trim(),
+        dates: $("exDates").value.trim(),
+        hours: $("exHours").value.trim(),
+        vernissageText: $("exVernissageText").value.trim(),
+        finissageText: $("exFinissageText").value.trim(),
+        venue: $("exVenue").value.trim(),
+        extraNote: $("exExtraNote").value.trim(),
+        vernissageIso: $("exVernissageIso").value.trim(),
+        endIso: $("exEndIso").value.trim()
+      });
+    }
   }
 
   function captureAllActiveFields() {
@@ -684,16 +739,20 @@
     const mb = (bytes / (1024 * 1024)).toFixed(2);
     const warn = bytes >= STORAGE_WARN_BYTES;
     el.classList.toggle("warn", warn);
+    const libLen = (cmsData.galleryPhotos || []).length;
     el.textContent = warn
-      ? `Warnung: Datengröße ${mb} MB (nahe Browser-Limit!) · ${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Explore`
-      : `Aktuelle Datengröße: ${kb} KB (${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Explore-Einträge)`;
+      ? `Warnung: Datengröße ${mb} MB (nahe Browser-Limit!) · ${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Instagram · ${libLen} Bibliothek`
+      : `Aktuelle Datengröße: ${kb} KB (${cmsData.artworks.length} Werke · ${cmsData.instagramItems.length} Instagram · ${libLen} Bibliothek)`;
   }
 
   function updateTabCounts() {
     const artCount = $("tabCountArtworks");
     const expCount = $("tabCountExplore");
     if (artCount) artCount.textContent = `(${cmsData.artworks.length})`;
-    if (expCount) expCount.textContent = `(${cmsData.instagramItems.length})`;
+    if (expCount) {
+      const totalExplore = cmsData.instagramItems.length + (cmsData.galleryPhotos || []).length;
+      expCount.textContent = `(${totalExplore})`;
+    }
   }
 
   // ==========================================================================
@@ -1288,6 +1347,22 @@
     $("artAddress").value = cmsData.artist.address || "";
     $("artIgHandle").value = cmsData.artist.instagramHandle || "";
     $("artIgUrl").value = cmsData.artist.instagramUrl || "";
+
+    const ex = Object.assign({}, DEFAULT_EXHIBITION, cmsData.exhibition || {});
+    if ($("exTitle")) {
+      $("exTitle").value = ex.title || "";
+      $("exSubtitle").value = ex.subtitle || "";
+      $("exPartnerHandle").value = ex.partnerHandle || "";
+      $("exPartnerUrl").value = ex.partnerUrl || "";
+      $("exDates").value = ex.dates || "";
+      $("exHours").value = ex.hours || "";
+      $("exVernissageText").value = ex.vernissageText || "";
+      $("exFinissageText").value = ex.finissageText || "";
+      $("exVenue").value = ex.venue || "";
+      $("exExtraNote").value = ex.extraNote || "";
+      $("exVernissageIso").value = ex.vernissageIso || "";
+      $("exEndIso").value = ex.endIso || "";
+    }
   }
 
   function bindTextsFormEvents() {
@@ -1313,10 +1388,24 @@
       "artPhone",
       "artAddress",
       "artIgHandle",
-      "artIgUrl"
+      "artIgUrl",
+      "exTitle",
+      "exSubtitle",
+      "exPartnerHandle",
+      "exPartnerUrl",
+      "exDates",
+      "exHours",
+      "exVernissageText",
+      "exFinissageText",
+      "exVenue",
+      "exExtraNote",
+      "exVernissageIso",
+      "exEndIso"
     ].forEach((id) => {
-      $(id).addEventListener("input", () => onTextsChanged(false));
-      $(id).addEventListener("change", () => onTextsChanged(true));
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("input", () => onTextsChanged(false));
+      el.addEventListener("change", () => onTextsChanged(true));
     });
   }
 
@@ -1498,6 +1587,236 @@
   }
 
   // ==========================================================================
+  // TAB 3b: EXPLORE BILDERBIBLIOTHEK (MULTI-PHOTO UPLOAD OHNE INSTAGRAM)
+  // ==========================================================================
+  function renderLibraryAdminList() {
+    const listEl = $("libraryAdminList");
+    const countEl = $("libraryListCount");
+    if (!listEl) return;
+
+    const photos = Array.isArray(cmsData.galleryPhotos) ? cmsData.galleryPhotos : [];
+    if (countEl) {
+      countEl.textContent = `${photos.length} ${photos.length === 1 ? "FOTO" : "FOTOS"} · DIREKT-UPLOAD`;
+    }
+
+    if (!photos.length) {
+      listEl.innerHTML = `<div class="editor-empty mono dim" style="margin-top: 0.75rem; padding: 1.5rem;">Noch keine eigenen Fotos in der Bilderbibliothek. Ziehe oben ein oder mehrere Bilder hinein.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = photos
+      .map((photo, idx) => {
+        const src = safeImageSrc(photo.image);
+        return `
+          <div class="lib-admin-row" data-lib-idx="${idx}">
+            <div class="lib-admin-thumb">
+              <img src="${escapeHtml(src)}" alt="${escapeHtml(photo.title || "Foto")}" loading="lazy" />
+            </div>
+            <div class="lib-admin-fields">
+              <input
+                type="text"
+                data-lib-field="title"
+                data-lib-idx="${idx}"
+                value="${escapeHtml(photo.title || "")}"
+                placeholder="Titel (optional)"
+                aria-label="Foto-Titel"
+              />
+              <input
+                type="text"
+                data-lib-field="date"
+                data-lib-idx="${idx}"
+                value="${escapeHtml(photo.date || "")}"
+                placeholder="Datum (z. B. 06.12.26)"
+                aria-label="Foto-Datum"
+              />
+              <input
+                type="text"
+                class="lib-caption-input"
+                data-lib-field="caption"
+                data-lib-idx="${idx}"
+                value="${escapeHtml(photo.caption || "")}"
+                placeholder="Kurze Bildunterschrift / Notiz (optional)"
+                aria-label="Bildunterschrift"
+              />
+            </div>
+            <div class="lib-admin-actions">
+              <button type="button" class="icon-btn" data-lib-up="${idx}" ${idx === 0 ? "disabled" : ""} aria-label="Nach oben">↑</button>
+              <button type="button" class="icon-btn" data-lib-down="${idx}" ${idx === photos.length - 1 ? "disabled" : ""} aria-label="Nach unten">↓</button>
+              <button type="button" class="icon-btn danger" data-lib-del="${idx}" aria-label="Foto löschen">×</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  async function handleLibraryFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith("image/"));
+    if (!files.length) {
+      showToast("Bitte gültige Bilddateien auswählen");
+      return;
+    }
+
+    const statusEl = $("libraryUploadStatus");
+    if (statusEl) {
+      statusEl.textContent = `Komprimiere ${files.length} ${files.length === 1 ? "Foto" : "Fotos"} …`;
+    }
+
+    const today = new Date();
+    const defaultDate = `${padTwo(today.getDate())}.${padTwo(today.getMonth() + 1)}.${String(today.getFullYear()).slice(-2)}`;
+
+    let added = 0;
+    let totalKb = 0;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const result = await compressImageFile(file, 1200, 0.8);
+        const cleanTitle = (file.name || "")
+          .replace(/\.[^.]+$/, "")
+          .replace(/[_-]+/g, " ")
+          .trim();
+        cmsData.galleryPhotos.unshift({
+          id: `photo-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          title: cleanTitle,
+          caption: "",
+          date: defaultDate,
+          image: result.dataUrl
+        });
+        added += 1;
+        totalKb += result.approxKb;
+      } catch (err) {
+        console.warn("Foto konnte nicht komprimiert werden:", file.name, err);
+      }
+    }
+
+    if (statusEl) {
+      statusEl.textContent =
+        added > 0
+          ? `${added} ${added === 1 ? "Foto" : "Fotos"} komprimiert (~${totalKb} KB) & zur Bilderbibliothek hinzugefügt`
+          : "Automatisch komprimiert (max. 1200 px · JPEG 0.80) · erscheint sofort unter Explore → Bilderbibliothek";
+    }
+
+    if (added > 0) {
+      updateTabCounts();
+      renderLibraryAdminList();
+      if (saveCmsToLocalStorage(true)) {
+        showToast(`${added} ${added === 1 ? "Foto" : "Fotos"} zur Bilderbibliothek hinzugefügt & gespeichert`);
+      } else {
+        setDirty(true);
+      }
+    }
+  }
+
+  function bindLibraryEvents() {
+    const dropzone = $("libraryDropzone");
+    const fileInput = $("libraryFileInput");
+    const listEl = $("libraryAdminList");
+
+    if (dropzone && fileInput) {
+      dropzone.addEventListener("click", (e) => {
+        if (e.target !== fileInput) fileInput.click();
+      });
+      dropzone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+      fileInput.addEventListener("change", async () => {
+        if (fileInput.files && fileInput.files.length) {
+          await handleLibraryFiles(fileInput.files);
+        }
+        fileInput.value = "";
+      });
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.add("dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.remove("dragover");
+        });
+      });
+      dropzone.addEventListener("drop", async (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          await handleLibraryFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    if (listEl) {
+      listEl.addEventListener("input", (e) => {
+        const input = e.target.closest("[data-lib-field]");
+        if (!input) return;
+        const idx = Number(input.dataset.libIdx);
+        const field = input.dataset.libField;
+        const photo = cmsData.galleryPhotos[idx];
+        if (!photo || !field) return;
+        photo[field] = input.value;
+        setDirty(true);
+        scheduleAutoSave();
+      });
+
+      listEl.addEventListener("change", (e) => {
+        const input = e.target.closest("[data-lib-field]");
+        if (!input) return;
+        const idx = Number(input.dataset.libIdx);
+        const field = input.dataset.libField;
+        const photo = cmsData.galleryPhotos[idx];
+        if (!photo || !field) return;
+        photo[field] = input.value.trim();
+        saveCmsToLocalStorage(true);
+      });
+
+      listEl.addEventListener("click", (e) => {
+        const delBtn = e.target.closest("[data-lib-del]");
+        if (delBtn) {
+          const idx = Number(delBtn.dataset.libDel);
+          const photo = cmsData.galleryPhotos[idx];
+          if (!photo) return;
+          if (!window.confirm(`Foto „${photo.title || "Ohne Titel"}“ aus der Bilderbibliothek entfernen?`)) return;
+          cmsData.galleryPhotos.splice(idx, 1);
+          updateTabCounts();
+          renderLibraryAdminList();
+          if (saveCmsToLocalStorage(true)) {
+            showToast("Foto aus Bilderbibliothek entfernt & gespeichert");
+          }
+          return;
+        }
+
+        const upBtn = e.target.closest("[data-lib-up]");
+        if (upBtn) {
+          const idx = Number(upBtn.dataset.libUp);
+          if (idx > 0) {
+            const [item] = cmsData.galleryPhotos.splice(idx, 1);
+            cmsData.galleryPhotos.splice(idx - 1, 0, item);
+            renderLibraryAdminList();
+            saveCmsToLocalStorage(true);
+          }
+          return;
+        }
+
+        const downBtn = e.target.closest("[data-lib-down]");
+        if (downBtn) {
+          const idx = Number(downBtn.dataset.libDown);
+          if (idx < cmsData.galleryPhotos.length - 1) {
+            const [item] = cmsData.galleryPhotos.splice(idx, 1);
+            cmsData.galleryPhotos.splice(idx + 1, 0, item);
+            renderLibraryAdminList();
+            saveCmsToLocalStorage(true);
+          }
+        }
+      });
+    }
+  }
+
+  // ==========================================================================
   // TAB 4: EXPORT data.js, GITHUB API PUBLISH, PIN & RESET
   // ==========================================================================
   function generateDataJsSource() {
@@ -1507,8 +1826,10 @@
       updatedAt: new Date().toISOString(),
       artist: cmsData.artist,
       texts: cmsData.texts,
+      exhibition: cmsData.exhibition,
       artworks: cmsData.artworks,
-      instagramItems: cmsData.instagramItems
+      instagramItems: cmsData.instagramItems,
+      galleryPhotos: cmsData.galleryPhotos
     };
 
     const safeArtistName = sanitizeCommentLine(cmsData.artist.name);
@@ -1873,6 +2194,7 @@
       renderTextsForm();
       populateExploreArtworkSelect();
       renderExploreAdminList();
+      renderLibraryAdminList();
       updateStorageStats();
       showToast("Auf Werkseinstellungen zurückgesetzt");
     });
@@ -1920,6 +2242,7 @@
       bindNewArtModalEvents();
       bindTextsFormEvents();
       bindExploreEvents();
+      bindLibraryEvents();
       bindPublishAndSettingsEvents();
     }
 
@@ -1931,6 +2254,7 @@
     renderTextsForm();
     populateExploreArtworkSelect();
     renderExploreAdminList();
+    renderLibraryAdminList();
     updateStorageStats();
   }
 

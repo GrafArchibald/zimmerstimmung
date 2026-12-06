@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css" />
+  <link rel="stylesheet" href="admin.css?v=20261206" />
 </head>
 <body>
 
@@ -337,6 +337,76 @@
               </div>
             </div>
           </div>
+
+          <!-- Block D: Ausstellungs-Banner & Popup (auto-blendet nach Ablaufdatum aus) -->
+          <div class="cms-block full-span">
+            <div class="cms-block-head">
+              <span class="mono dim">04 / AUSSTELLUNGS-BANNER &amp; POPUP (AUTO-ABLAUF)</span>
+              <h2 class="cms-block-title">Aktuelle Ausstellung &amp; Countdown</h2>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="exTitle">Ausstellungstitel</label>
+                <input id="exTitle" type="text" placeholder="PICTURES & CARPETS" />
+              </div>
+
+              <div class="field">
+                <label for="exSubtitle">Untertitel / Kooperation</label>
+                <input id="exSubtitle" type="text" placeholder="ZIMMERSTIMMUNG × MONEL" />
+              </div>
+
+              <div class="field">
+                <label for="exPartnerHandle">Partner Handle</label>
+                <input id="exPartnerHandle" type="text" placeholder="@monelrugs" />
+              </div>
+
+              <div class="field">
+                <label for="exPartnerUrl">Partner URL</label>
+                <input id="exPartnerUrl" type="url" placeholder="https://www.instagram.com/monelrugs/" />
+              </div>
+
+              <div class="field">
+                <label for="exDates">Zeitraum</label>
+                <input id="exDates" type="text" placeholder="08. – 12. Dezember 2026" />
+              </div>
+
+              <div class="field">
+                <label for="exHours">Öffnungszeiten</label>
+                <input id="exHours" type="text" placeholder="Täglich 13:00 – 18:30 Uhr · Eintritt frei" />
+              </div>
+
+              <div class="field">
+                <label for="exVernissageText">Vernissage-Text</label>
+                <input id="exVernissageText" type="text" placeholder="Vernissage · 09.12. · 17:00 – 21:00 Uhr" />
+              </div>
+
+              <div class="field">
+                <label for="exFinissageText">Finissage-Text</label>
+                <input id="exFinissageText" type="text" placeholder="Finissage · 12.12. · 09:00 – 12:00 Uhr" />
+              </div>
+
+              <div class="field full">
+                <label for="exVenue">Ort &amp; Adresse</label>
+                <input id="exVenue" type="text" placeholder="Werkstatt Galerie · Zentnerstraße 3, 80798 München" />
+              </div>
+
+              <div class="field full">
+                <label for="exExtraNote">Zusatzhinweis / Einladungstext</label>
+                <input id="exExtraNote" type="text" placeholder="DJs & Getränke inklusive — komm gerne vorbei!" />
+              </div>
+
+              <div class="field">
+                <label for="exVernissageIso">Countdown-Ziel (ISO-Datum)</label>
+                <input id="exVernissageIso" type="text" placeholder="2026-12-09T17:00:00+01:00" />
+              </div>
+
+              <div class="field">
+                <label for="exEndIso">Automatisch ausblenden ab (ISO-Datum)</label>
+                <input id="exEndIso" type="text" placeholder="2026-12-12T23:59:59+01:00" />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -347,9 +417,27 @@
         <div class="panel-bar">
           <div>
             <h1 class="section-heading">Explore.</h1>
-            <p class="mono dim panel-sub">Instagram Reels &amp; Posts für den Explore-Bereich hinzufügen oder entfernen</p>
+            <p class="mono dim panel-sub">Eigene Fotos für die Bilderbibliothek sowie Instagram Reels &amp; Posts verwalten</p>
           </div>
           <button class="action-btn save-trigger" type="button">Speichern (Live-Vorschau)</button>
+        </div>
+
+        <!-- Bilderbibliothek: Multi-Photo Upload (ohne Instagram) -->
+        <div class="cms-block library-admin-block">
+          <div class="cms-block-head library-admin-head">
+            <div>
+              <span class="mono dim" id="libraryListCount">0 FOTOS · DIREKT-UPLOAD</span>
+              <h2 class="cms-block-title">Bilderbibliothek — Eigene Fotos hochladen (ohne Instagram)</h2>
+            </div>
+          </div>
+
+          <div class="dropzone" id="libraryDropzone" tabindex="0" role="button" aria-label="Ein oder mehrere Fotos für die Bilderbibliothek hochladen">
+            <input id="libraryFileInput" type="file" accept="image/*" multiple hidden />
+            <span class="mono">Ein oder mehrere Fotos hier ablegen oder Dateien auswählen</span>
+            <span id="libraryUploadStatus" class="mono dim small-note">Automatisch komprimiert (max. 1200 px · JPEG 0.80) · erscheint sofort unter Explore → Bilderbibliothek</span>
+          </div>
+
+          <div id="libraryAdminList" class="library-admin-list"></div>
         </div>
 
         <div class="explore-admin-grid">
@@ -662,7 +750,7 @@
   <!-- Toast Notification -->
   <div id="adminToast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js"></script>
-  <script src="admin.js"></script>
+  <script src="data.js?v=20261206"></script>
+  <script src="admin.js?v=20261206"></script>
 </body>
 </html>
