@@ -6,6 +6,7 @@
 window.ZIMMER_DATA = {
   // Salted SHA-256 hash of Admin PIN (change immediately in admin.html -> Veröffentlichen -> Sicherheit)
   adminPinHash: "sha256:70d15bd284b6bbb8ea9571ceff629fbe:465cdbc9023a013b1a963f6a0df14e8adbe416d9f28193e4bc85b6d68c6dbf56",
+  cmsApiUrl: "https://zimmerstimmung-cms.netlify.app/api/cms",
 
   artist: {
     name: "Pauline Huettner",

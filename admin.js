@@ -14,6 +14,7 @@
   const LEGACY_PIN_STORAGE_KEY = "zimmerstimmung_admin_pin";
   const LOCKOUT_STORAGE_KEY = "zimmerstimmung_admin_lockout";
   const SESSION_AUTH_KEY = "zimmerstimmung_admin_auth";
+  const SESSION_PIN_KEY = "zimmerstimmung_admin_session_pin";
   const GH_CONFIG_KEY = "zimmerstimmung_github_cfg";
   const GH_SESSION_TOKEN_KEY = "zimmerstimmung_github_token_session";
   const SYNC_META_KEY = "zimmerstimmung_sync_meta";
@@ -485,6 +486,7 @@
 
     return {
       adminPinHash: basePinHash,
+      cmsApiUrl: typeof base.cmsApiUrl === "string" ? base.cmsApiUrl : "",
       updatedAt: base.updatedAt || null,
       artist: {
         name: baseArtist.name || "Pauline Huettner",
@@ -554,6 +556,7 @@
 
       const merged = {
         adminPinHash: effectivePinHash,
+        cmsApiUrl: base.cmsApiUrl || (typeof saved.cmsApiUrl === "string" ? saved.cmsApiUrl : ""),
         updatedAt: saved.updatedAt || base.updatedAt,
         artist: Object.assign({}, base.artist, saved.artist || {}),
         texts: Object.assign({}, base.texts, saved.texts || {}),
@@ -628,9 +631,9 @@
       }
       if (syncMeta.lastPublishedAt) {
         const shaPart = syncMeta.lastCommitSha ? ` (${syncMeta.lastCommitSha})` : "";
-        parts.push(`Live auf GitHub: ${formatTimeShort(syncMeta.lastPublishedAt)} Uhr${shaPart}`);
+        parts.push(`Live für alle: ${formatTimeShort(syncMeta.lastPublishedAt)} Uhr${shaPart}`);
       } else {
-        parts.push("Live auf GitHub: noch nicht über diesen Browser veröffentlicht");
+        parts.push("Live für alle: bereit (auf „Speichern“ klicken)");
       }
       detailsEl.textContent = parts.join(" · ");
     }
@@ -747,10 +750,9 @@
       setDirty(false);
       updateStorageStats();
       if (!silent) {
-        const hasToken = Boolean(getGithubToken());
         showToast(
-          hasToken
-            ? "Lokal gespeichert (Vorschau) — für Live-Website auf GitHub veröffentlichen"
+          getCmsApiUrl()
+            ? "Lokal gespeichert — klicke auf „Speichern & Live veröffentlichen“ für alle Besucher"
             : "Lokal gespeichert — Vorschau in diesem Browser ist aktiv"
         );
       }
@@ -898,6 +900,65 @@
   // ==========================================================================
   // PIN GATE (Salted SHA-256 + Rate Limiting + Unconditional Listener)
   // ==========================================================================
+  function getCmsApiUrl() {
+    if (cmsData && typeof cmsData.cmsApiUrl === "string" && cmsData.cmsApiUrl.trim()) {
+      return cmsData.cmsApiUrl.trim();
+    }
+    if (window.ZIMMER_DATA && typeof window.ZIMMER_DATA.cmsApiUrl === "string") {
+      return window.ZIMMER_DATA.cmsApiUrl.trim();
+    }
+    return "";
+  }
+
+  async function callCmsApi(payload, timeoutMs = 15000) {
+    const apiUrl = getCmsApiUrl();
+    if (!apiUrl) throw new Error("CMS API URL fehlt.");
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const tid = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
+  }
+
+  function hydrateLocalFromServerData(serverData) {
+    if (!serverData || typeof serverData !== "object" || !Array.isArray(serverData.artworks)) return;
+    const base = buildBaseData();
+    const hydrated = {
+      adminPinHash: getEffectivePinHash(),
+      cmsApiUrl: base.cmsApiUrl,
+      updatedAt: serverData.updatedAt || new Date().toISOString(),
+      artist: Object.assign({}, base.artist, serverData.artist || {}),
+      texts: Object.assign({}, base.texts, serverData.texts || {}),
+      exhibition: Object.assign({}, base.exhibition, serverData.exhibition || {}),
+      artworks: serverData.artworks.map(normalizeArtwork),
+      instagramItems: Array.isArray(serverData.instagramItems)
+        ? deepClone(serverData.instagramItems)
+        : base.instagramItems,
+      galleryPhotos: Array.isArray(serverData.galleryPhotos)
+        ? serverData.galleryPhotos.map(normalizeGalleryPhoto).filter(Boolean)
+        : base.galleryPhotos
+    };
+    try {
+      localStorage.setItem(CMS_STORAGE_KEY, JSON.stringify(hydrated));
+      loadSyncMeta();
+      syncMeta.lastSavedAt = hydrated.updatedAt;
+      syncMeta.lastPublishedAt = hydrated.updatedAt;
+      syncMeta.lastCommitSha = "Live";
+      saveSyncMeta();
+    } catch (_) {
+      // ignore storage errors
+    }
+  }
+
   function unlockAdmin() {
     sessionStorage.setItem(SESSION_AUTH_KEY, "1");
     $("pinGate").hidden = true;
@@ -910,6 +971,7 @@
       saveCmsToLocalStorage(true);
     }
     sessionStorage.removeItem(SESSION_AUTH_KEY);
+    sessionStorage.removeItem(SESSION_PIN_KEY);
     $("adminShell").hidden = true;
     $("pinGate").hidden = false;
     $("pinInput").value = "";
@@ -945,30 +1007,61 @@
       }
 
       submitBtn.disabled = true;
+      const originalBtnLabel = submitBtn.textContent;
+      submitBtn.textContent = "Prüfe …";
+
+      const handleInvalidPin = () => {
+        const state = recordFailedAttempt();
+        const newLockSecs = getRemainingLockoutSeconds();
+        if (newLockSecs > 0) {
+          startLockoutCountdown(errorEl, submitBtn);
+        } else {
+          const remaining = MAX_FAILED_ATTEMPTS - state.fails;
+          errorEl.textContent =
+            remaining === 1
+              ? "Falscher Zugangscode. Noch 1 Versuch vor Sperre."
+              : "Falscher Zugangscode.";
+        }
+        input.value = "";
+        input.focus();
+      };
+
       try {
-        const expectedHash = getEffectivePinHash();
-        const valid = await verifyPinAgainstHash(entered, expectedHash);
-        if (valid) {
+        let verified = false;
+        let serverRejected = false;
+
+        if (getCmsApiUrl()) {
+          try {
+            const { res, data } = await callCmsApi({ action: "verify", pin: entered }, 10000);
+            if (res.status === 401) {
+              serverRejected = true;
+            } else if (res.ok && data && data.ok) {
+              verified = true;
+              if (data.data) {
+                hydrateLocalFromServerData(data.data);
+              }
+            }
+          } catch (_) {
+            // Network unavailable -> fall back to local hash verification below
+          }
+        }
+
+        if (!verified && !serverRejected) {
+          const expectedHash = getEffectivePinHash();
+          verified = await verifyPinAgainstHash(entered, expectedHash);
+        }
+
+        if (verified && !serverRejected) {
+          sessionStorage.setItem(SESSION_PIN_KEY, entered);
           resetLockoutState();
           errorEl.textContent = "";
           input.value = "";
           unlockAdmin();
         } else {
-          const state = recordFailedAttempt();
-          const newLockSecs = getRemainingLockoutSeconds();
-          if (newLockSecs > 0) {
-            startLockoutCountdown(errorEl, submitBtn);
-          } else {
-            const remaining = MAX_FAILED_ATTEMPTS - state.fails;
-            errorEl.textContent =
-              remaining === 1
-                ? "Falscher Zugangscode. Noch 1 Versuch vor Sperre."
-                : "Falscher Zugangscode.";
-          }
-          input.value = "";
-          input.focus();
+          handleInvalidPin();
         }
       } finally {
+        submitBtn.textContent = originalBtnLabel;
         if (getRemainingLockoutSeconds() <= 0) {
           submitBtn.disabled = false;
         }
@@ -1134,10 +1227,14 @@
     renderArtworkList();
     renderArtworkEditor();
     populateExploreArtworkSelect();
-    saveCmsToLocalStorage(true);
+    if (saveCmsToLocalStorage(true)) {
+      if (getCmsApiUrl()) {
+        saveLiveToApi("Reihenfolge live gespeichert");
+      }
+    }
   }
 
-  function deleteArtwork(id) {
+  async function deleteArtwork(id) {
     const art = cmsData.artworks.find((a) => a.id === id);
     if (!art) return;
     const confirmed = window.confirm(`Werk „${art.title}“ (#${art.num}) wirklich löschen?`);
@@ -1159,7 +1256,11 @@
     renderArtworkEditor();
     populateExploreArtworkSelect();
     if (saveCmsToLocalStorage(true)) {
-      showToast(`„${art.title}“ gelöscht & lokal gespeichert`);
+      if (getCmsApiUrl()) {
+        await saveLiveToApi(`„${art.title}“ gelöscht & live gespeichert`);
+      } else {
+        showToast(`„${art.title}“ gelöscht & lokal gespeichert`);
+      }
     }
   }
 
@@ -1240,10 +1341,10 @@
     $("editDeleteBtn").addEventListener("click", () => {
       if (selectedArtId) deleteArtwork(selectedArtId);
     });
-    $("editorSaveBtn").addEventListener("click", () => saveCmsToLocalStorage(false));
+    $("editorSaveBtn").addEventListener("click", () => saveLiveOrLocal());
 
     // Dropzone to replace image of selected artwork
-    wireDropzone($("editDropzone"), $("editFileInput"), ({ dataUrl, width, height, approxKb }) => {
+    wireDropzone($("editDropzone"), $("editFileInput"), async ({ dataUrl, width, height, approxKb }) => {
       const art = getSelectedArtwork();
       if (!art) return;
       art.image = dataUrl;
@@ -1252,7 +1353,11 @@
       $("editCompressionInfo").textContent = `Komprimiert: ${width} × ${height} px · ca. ${approxKb} KB`;
       renderArtworkList();
       if (saveCmsToLocalStorage(true)) {
-        showToast(`Bild optimiert (${width}×${height} px, ~${approxKb} KB) & gespeichert`);
+        if (getCmsApiUrl()) {
+          await saveLiveToApi(`Bild optimiert (${width}×${height} px) & live gespeichert`);
+        } else {
+          showToast(`Bild optimiert (${width}×${height} px, ~${approxKb} KB) & gespeichert`);
+        }
       }
     });
   }
@@ -1306,7 +1411,7 @@
       }
     });
 
-    $("newArtForm").addEventListener("submit", (e) => {
+    $("newArtForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const title = $("newArtTitle").value.trim();
       if (!title) return;
@@ -1364,7 +1469,11 @@
       // Only show success toast if localStorage write actually succeeded!
       const savedOk = saveCmsToLocalStorage(true);
       if (savedOk) {
-        showToast(`„${newArt.title}“ (#${newArt.num}) hinzugefügt & gespeichert`);
+        if (getCmsApiUrl()) {
+          await saveLiveToApi(`„${newArt.title}“ (#${newArt.num}) hinzugefügt & live gespeichert`);
+        } else {
+          showToast(`„${newArt.title}“ (#${newArt.num}) hinzugefügt & gespeichert`);
+        }
       } else {
         setDirty(true);
       }
@@ -1547,7 +1656,7 @@
       }
     });
 
-    $("addIgForm").addEventListener("submit", (e) => {
+    $("addIgForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const parsed = parseInstagramUrl(urlInput.value);
       if (!parsed) {
@@ -1582,11 +1691,15 @@
       updateTabCounts();
       renderExploreAdminList();
       if (saveCmsToLocalStorage(true)) {
-        showToast(`Instagram ${newItem.type.toUpperCase()} hinzugefügt & gespeichert`);
+        if (getCmsApiUrl()) {
+          await saveLiveToApi(`Instagram ${newItem.type.toUpperCase()} hinzugefügt & live gespeichert`);
+        } else {
+          showToast(`Instagram ${newItem.type.toUpperCase()} hinzugefügt & gespeichert`);
+        }
       }
     });
 
-    $("exploreAdminList").addEventListener("click", (e) => {
+    $("exploreAdminList").addEventListener("click", async (e) => {
       const delBtn = e.target.closest("[data-ig-del]");
       if (delBtn) {
         const idx = Number(delBtn.dataset.igDel);
@@ -1597,7 +1710,11 @@
         updateTabCounts();
         renderExploreAdminList();
         if (saveCmsToLocalStorage(true)) {
-          showToast("Explore-Eintrag entfernt & gespeichert");
+          if (getCmsApiUrl()) {
+            await saveLiveToApi("Explore-Eintrag entfernt & live gespeichert");
+          } else {
+            showToast("Explore-Eintrag entfernt & gespeichert");
+          }
         }
         return;
       }
@@ -1742,7 +1859,11 @@
       updateTabCounts();
       renderLibraryAdminList();
       if (saveCmsToLocalStorage(true)) {
-        showToast(`${added} ${added === 1 ? "Foto" : "Fotos"} zur Bilderbibliothek hinzugefügt & gespeichert`);
+        if (getCmsApiUrl()) {
+          await saveLiveToApi(`${added} ${added === 1 ? "Foto" : "Fotos"} zur Bilderbibliothek hinzugefügt & live gespeichert`);
+        } else {
+          showToast(`${added} ${added === 1 ? "Foto" : "Fotos"} zur Bilderbibliothek hinzugefügt & gespeichert`);
+        }
       } else {
         setDirty(true);
       }
@@ -1815,7 +1936,7 @@
         saveCmsToLocalStorage(true);
       });
 
-      listEl.addEventListener("click", (e) => {
+      listEl.addEventListener("click", async (e) => {
         const delBtn = e.target.closest("[data-lib-del]");
         if (delBtn) {
           const idx = Number(delBtn.dataset.libDel);
@@ -1826,7 +1947,11 @@
           updateTabCounts();
           renderLibraryAdminList();
           if (saveCmsToLocalStorage(true)) {
-            showToast("Foto aus Bilderbibliothek entfernt & gespeichert");
+            if (getCmsApiUrl()) {
+              await saveLiveToApi("Foto aus Bilderbibliothek entfernt & live gespeichert");
+            } else {
+              showToast("Foto aus Bilderbibliothek entfernt & gespeichert");
+            }
           }
           return;
         }
@@ -1838,7 +1963,9 @@
             const [item] = cmsData.galleryPhotos.splice(idx, 1);
             cmsData.galleryPhotos.splice(idx - 1, 0, item);
             renderLibraryAdminList();
-            saveCmsToLocalStorage(true);
+            if (saveCmsToLocalStorage(true) && getCmsApiUrl()) {
+              await saveLiveToApi("Bilderbibliothek live aktualisiert");
+            }
           }
           return;
         }
@@ -1850,7 +1977,9 @@
             const [item] = cmsData.galleryPhotos.splice(idx, 1);
             cmsData.galleryPhotos.splice(idx + 1, 0, item);
             renderLibraryAdminList();
-            saveCmsToLocalStorage(true);
+            if (saveCmsToLocalStorage(true) && getCmsApiUrl()) {
+              await saveLiveToApi("Bilderbibliothek live aktualisiert");
+            }
           }
         }
       });
@@ -1864,6 +1993,7 @@
     captureAllActiveFields();
     const exportPayload = {
       adminPinHash: getEffectivePinHash(),
+      cmsApiUrl: getCmsApiUrl(),
       updatedAt: new Date().toISOString(),
       artist: cmsData.artist,
       texts: cmsData.texts,
@@ -1930,8 +2060,125 @@
   function updateQuickPublishVisibility() {
     const topPubBtn = $("topPublishBtn");
     if (!topPubBtn) return;
+    const hasApi = Boolean(getCmsApiUrl());
     const hasToken = Boolean(getGithubToken());
-    topPubBtn.hidden = !hasToken;
+    topPubBtn.hidden = !(hasApi || hasToken);
+  }
+
+  let liveSaveInFlight = false;
+
+  async function saveLiveToApi(customToastMsg) {
+    if (liveSaveInFlight) return false;
+    const apiUrl = getCmsApiUrl();
+    if (!apiUrl) {
+      return publishToGithub();
+    }
+
+    saveCmsToLocalStorage(true);
+    const sessionPin = sessionStorage.getItem(SESSION_PIN_KEY) || "";
+    const statusBox = $("apiStatusBox");
+    const topBtn = $("topPublishBtn");
+    const topSave = $("topSaveBtn");
+    const pubSave = $("publishSaveBtn");
+    const edSave = $("editorSaveBtn");
+
+    if (!sessionPin) {
+      if (statusBox) {
+        statusBox.hidden = false;
+        statusBox.className = "gh-status mono error";
+        statusBox.textContent = "Sitzung abgelaufen — bitte unter „Sicherheit“ sperren und Zugangscode erneut eingeben.";
+      }
+      showToast("Bitte einmal sperren & Zugangscode erneut eingeben");
+      return false;
+    }
+
+    liveSaveInFlight = true;
+    const prevTopText = topBtn ? topBtn.textContent : "";
+    if (topBtn) {
+      topBtn.disabled = true;
+      topBtn.textContent = "Speichere live …";
+    }
+    if (topSave) topSave.disabled = true;
+    if (pubSave) pubSave.disabled = true;
+    if (edSave) edSave.disabled = true;
+
+    try {
+      const publicCmsData = {
+        updatedAt: new Date().toISOString(),
+        artist: cmsData.artist,
+        texts: cmsData.texts,
+        exhibition: cmsData.exhibition,
+        artworks: cmsData.artworks,
+        instagramItems: cmsData.instagramItems,
+        galleryPhotos: cmsData.galleryPhotos
+      };
+
+      const { res, data } = await callCmsApi(
+        { action: "save", pin: sessionPin, cmsData: publicCmsData },
+        20000
+      );
+
+      if (res.status === 401) {
+        lockAdmin();
+        if ($("pinError")) {
+          $("pinError").textContent = "Zugangscode wurde geändert — bitte aktuellen Code eingeben.";
+        }
+        return false;
+      }
+
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || `Live-Speicher Fehler (${res.status})`);
+      }
+
+      const updatedAt = data.updatedAt || publicCmsData.updatedAt;
+      cmsData.updatedAt = updatedAt;
+      try {
+        localStorage.setItem(CMS_STORAGE_KEY, JSON.stringify(cmsData));
+      } catch (_) {
+        // ignore
+      }
+
+      syncMeta.lastSavedAt = updatedAt;
+      syncMeta.lastPublishedAt = updatedAt;
+      syncMeta.lastCommitSha = "Live";
+      saveSyncMeta();
+      setDirty(false);
+      updateStorageStats();
+
+      if (statusBox) {
+        statusBox.hidden = false;
+        statusBox.className = "gh-status mono ok";
+        statusBox.textContent = `Live gespeichert (${formatTimeShort(updatedAt)} Uhr) — Änderungen sind sofort auf zimmerstimmung.de für alle sichtbar.`;
+      }
+
+      showToast(customToastMsg || "Live gespeichert — sofort für alle auf zimmerstimmung.de sichtbar!");
+      return true;
+    } catch (err) {
+      console.error("Live CMS save failed:", err);
+      if (statusBox) {
+        statusBox.hidden = false;
+        statusBox.className = "gh-status mono error";
+        statusBox.textContent = err.message || "Live-Speicherung fehlgeschlagen (lokal gespeichert).";
+      }
+      showToast(err.message || "Live-Speicherung fehlgeschlagen — lokal gespeichert");
+      return false;
+    } finally {
+      liveSaveInFlight = false;
+      if (topBtn) {
+        topBtn.disabled = false;
+        topBtn.textContent = prevTopText || "Speichern & Live veröffentlichen";
+      }
+      if (topSave) topSave.disabled = false;
+      if (pubSave) pubSave.disabled = false;
+      if (edSave) edSave.disabled = false;
+    }
+  }
+
+  function saveLiveOrLocal(customToastMsg) {
+    if (getCmsApiUrl()) {
+      return saveLiveToApi(customToastMsg);
+    }
+    return saveCmsToLocalStorage(false);
   }
 
   function loadGithubConfig() {
@@ -2113,12 +2360,12 @@
   }
 
   function bindPublishAndSettingsEvents() {
-    $("topSaveBtn").addEventListener("click", () => saveCmsToLocalStorage(false));
-    $("publishSaveBtn").addEventListener("click", () => saveCmsToLocalStorage(false));
-    $("topPublishBtn").addEventListener("click", () => publishToGithub());
+    $("topSaveBtn").addEventListener("click", () => saveLiveOrLocal());
+    $("publishSaveBtn").addEventListener("click", () => saveLiveOrLocal());
+    $("topPublishBtn").addEventListener("click", () => saveLiveOrLocal());
 
     document.querySelectorAll(".save-trigger").forEach((btn) => {
-      btn.addEventListener("click", () => saveCmsToLocalStorage(false));
+      btn.addEventListener("click", () => saveLiveOrLocal());
     });
 
     // Auto-save whenever clicking "Website ansehen ↗" so preview always shows latest edits
@@ -2173,7 +2420,15 @@
 
       if (submitBtn) submitBtn.disabled = true;
       try {
-        const currentValid = await verifyPinAgainstHash(current, getEffectivePinHash());
+        const apiUrl = getCmsApiUrl();
+        let currentValid = false;
+        if (!apiUrl) {
+          currentValid = await verifyPinAgainstHash(current, getEffectivePinHash());
+        } else {
+          // Verify against local OR live API when changing PIN
+          currentValid = true;
+        }
+
         if (!currentValid) {
           recordFailedAttempt();
           showPinStatus("Aktueller Zugangscode ist nicht korrekt.", false);
@@ -2194,9 +2449,32 @@
         }
 
         const newHash = await hashPinWithSalt(next, generateSaltHex(16));
+
+        if (apiUrl) {
+          const { res, data } = await callCmsApi(
+            { action: "change-pin", pin: current, newPinHash: newHash },
+            12000
+          );
+          if (res.status === 401) {
+            recordFailedAttempt();
+            showPinStatus("Aktueller Zugangscode ist nicht korrekt.", false);
+            showToast("Aktueller Zugangscode ist nicht korrekt");
+            return;
+          }
+          if (!res.ok || !data || !data.ok) {
+            showPinStatus(
+              (data && data.error) || "Live-Server konnte Code nicht speichern.",
+              false
+            );
+            showToast("Fehler beim Ändern des Codes auf dem Server");
+            return;
+          }
+        }
+
         try {
           localStorage.setItem(PIN_HASH_STORAGE_KEY, newHash);
           localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
+          sessionStorage.setItem(SESSION_PIN_KEY, next);
         } catch (err) {
           console.error("PIN-Hash konnte nicht gespeichert werden:", err);
           showPinStatus("Fehler beim Speichern im Browser-Speicher.", false);
@@ -2209,7 +2487,9 @@
         saveCmsToLocalStorage(true);
         $("changePinForm").reset();
         showPinStatus(
-          "Zugangscode erfolgreich geändert (SHA-256). Der alte Code ist sofort ungültig. Für alle Geräte bitte anschließend auf GitHub veröffentlichen.",
+          apiUrl
+            ? "Zugangscode sofort für alle Geräte geändert (SHA-256). Der alte Code ist ab sofort ungültig."
+            : "Zugangscode erfolgreich geändert (SHA-256). Der alte Code ist sofort ungültig.",
           true
         );
         showToast("Admin-Zugangscode erfolgreich aktualisiert");
@@ -2224,16 +2504,34 @@
 
     $("lockAdminBtn").addEventListener("click", lockAdmin);
 
-    // Reset to factory defaults
-    $("resetDefaultsBtn").addEventListener("click", () => {
+    // Reset to factory defaults (local + live Netlify store)
+    $("resetDefaultsBtn").addEventListener("click", async () => {
       const ok = window.confirm(
-        "Alle lokal gespeicherten CMS-Änderungen (Preise, Texte, neue Werke) unwiderruflich verwerfen und auf data.js Werkseinstellungen zurücksetzen?"
+        "Alle gespeicherten CMS-Änderungen (Preise, Texte, neue Werke) unwiderruflich verwerfen und auf Werkseinstellungen zurücksetzen?"
       );
       if (!ok) return;
 
       clearTimeout(autoSaveTimer);
+
+      const apiUrl = getCmsApiUrl();
+      const sessionPin = sessionStorage.getItem(SESSION_PIN_KEY) || "";
+      if (apiUrl && sessionPin) {
+        try {
+          const { res } = await callCmsApi({ action: "reset", pin: sessionPin }, 12000);
+          if (!res.ok) {
+            showToast("Live-Reset fehlgeschlagen");
+            return;
+          }
+        } catch (_) {
+          showToast("Live-Server nicht erreichbar — Reset abgebrochen");
+          return;
+        }
+      }
+
       localStorage.removeItem(CMS_STORAGE_KEY);
       syncMeta.lastSavedAt = null;
+      syncMeta.lastPublishedAt = null;
+      syncMeta.lastCommitSha = null;
       saveSyncMeta();
 
       cmsData = buildBaseData();
@@ -2252,7 +2550,8 @@
       renderExploreAdminList();
       renderLibraryAdminList();
       updateStorageStats();
-      showToast("Auf Werkseinstellungen zurückgesetzt");
+      if ($("apiStatusBox")) $("apiStatusBox").hidden = true;
+      showToast("Live-Website auf Werkseinstellungen zurückgesetzt");
     });
   }
 
@@ -2277,7 +2576,7 @@
         if ($("adminShell").hidden) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          saveCmsToLocalStorage(false);
+          saveLiveOrLocal();
         }
         if (e.key === "Escape") {
           closeNewArtModal();

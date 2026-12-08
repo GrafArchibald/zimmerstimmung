@@ -80,6 +80,36 @@
     };
   }
 
+  function mergeCmsOverlay(base, overlay) {
+    if (!overlay || typeof overlay !== "object") return base;
+    if (overlay.artist && typeof overlay.artist === "object") {
+      base.artist = Object.assign({}, base.artist, overlay.artist);
+    }
+    if (overlay.texts && typeof overlay.texts === "object") {
+      const mergedTexts = Object.assign({}, base.texts, overlay.texts);
+      if (Array.isArray(overlay.texts.manifestoParagraphs)) {
+        mergedTexts.manifestoParagraphs = overlay.texts.manifestoParagraphs.slice();
+      }
+      base.texts = mergedTexts;
+    }
+    if (overlay.exhibition && typeof overlay.exhibition === "object") {
+      base.exhibition = Object.assign({}, base.exhibition || {}, overlay.exhibition);
+    }
+    if (Array.isArray(overlay.artworks)) {
+      base.artworks = overlay.artworks.map(normalizeArtwork);
+    }
+    if (Array.isArray(overlay.instagramItems)) {
+      base.instagramItems = overlay.instagramItems.slice();
+    }
+    if (Array.isArray(overlay.galleryPhotos)) {
+      base.galleryPhotos = overlay.galleryPhotos.map(normalizeGalleryPhoto).filter(Boolean);
+    }
+    if (overlay.updatedAt) {
+      base.updatedAt = overlay.updatedAt;
+    }
+    return base;
+  }
+
   function loadActiveData() {
     const base = JSON.parse(JSON.stringify(DEFAULT_DATA));
     try {
@@ -92,28 +122,7 @@
           const savedIsStale = Number.isFinite(baseTs) && Number.isFinite(savedTs) && baseTs > savedTs;
 
           if (!savedIsStale) {
-            if (saved.artist && typeof saved.artist === "object") {
-              base.artist = Object.assign({}, base.artist, saved.artist);
-            }
-            if (saved.texts && typeof saved.texts === "object") {
-              const mergedTexts = Object.assign({}, base.texts, saved.texts);
-              if (Array.isArray(saved.texts.manifestoParagraphs)) {
-                mergedTexts.manifestoParagraphs = saved.texts.manifestoParagraphs.slice();
-              }
-              base.texts = mergedTexts;
-            }
-            if (saved.exhibition && typeof saved.exhibition === "object") {
-              base.exhibition = Object.assign({}, base.exhibition || {}, saved.exhibition);
-            }
-            if (Array.isArray(saved.artworks)) {
-              base.artworks = saved.artworks.map(normalizeArtwork);
-            }
-            if (Array.isArray(saved.instagramItems)) {
-              base.instagramItems = saved.instagramItems.slice();
-            }
-            if (Array.isArray(saved.galleryPhotos)) {
-              base.galleryPhotos = saved.galleryPhotos.map(normalizeGalleryPhoto).filter(Boolean);
-            }
+            mergeCmsOverlay(base, saved);
           }
         }
       }
@@ -1677,6 +1686,43 @@
     document.getElementById("legalModal").classList.add("open");
   });
 
+  async function syncLiveCmsFromApi() {
+    const apiUrl = DEFAULT_DATA.cmsApiUrl;
+    if (!apiUrl || typeof fetch !== "function") return;
+
+    try {
+      const res = await fetch(apiUrl, { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (!json || !json.ok || !json.initialized || !json.data || !Array.isArray(json.data.artworks)) {
+        return;
+      }
+
+      const apiTs = json.data.updatedAt ? Date.parse(json.data.updatedAt) : NaN;
+      const currentTs = DATA.updatedAt ? Date.parse(DATA.updatedAt) : NaN;
+
+      // Apply live API payload if no newer local browser preview exists
+      if (!Number.isFinite(currentTs) || !Number.isFinite(apiTs) || apiTs >= currentTs) {
+        const freshBase = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        DATA = mergeCmsOverlay(freshBase, json.data);
+        DATA.artworks = (DATA.artworks || []).map(normalizeArtwork);
+        DATA.galleryPhotos = (Array.isArray(DATA.galleryPhotos) ? DATA.galleryPhotos : [])
+          .map(normalizeGalleryPhoto)
+          .filter(Boolean);
+        syncAllUI();
+        if (state.view === "explore" && DATA.instagramItems.length) {
+          const activeExists = DATA.instagramItems.some((i) => i.code === state.activeIgCode);
+          if (!activeExists) {
+            state.activeIgCode = DATA.instagramItems[0].code;
+          }
+          loadIgEmbed(state.activeIgCode);
+        }
+      }
+    } catch (_) {
+      // Silent fallback to static data.js if offline
+    }
+  }
+
   // Bootstrap
   syncTextsAndMeta();
   renderCatalog();
@@ -1684,4 +1730,5 @@
   renderExploreGrid();
   renderGalleryLibrary();
   initExhibitionFeature();
+  syncLiveCmsFromApi();
 })();

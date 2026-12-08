@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="admin.css?v=20261206b" />
+  <link rel="stylesheet" href="admin.css?v=20261208" />
 </head>
 <body>
 
@@ -225,7 +225,7 @@
 
               <div class="editor-footer-bar">
                 <span id="editStatusSummary" class="mono dim"></span>
-                <button id="editorSaveBtn" class="action-btn" type="button">Speichern (Live-Vorschau)</button>
+                <button id="editorSaveBtn" class="action-btn" type="button">Speichern &amp; Live schalten</button>
               </div>
             </div>
           </div>
@@ -523,19 +523,20 @@
 
         <div class="cms-blocks-grid">
 
-          <!-- 1. Local Live Preview -->
+          <!-- 1. Live Cloud Sync (für alle Besucher ohne GitHub-Token) -->
           <div class="cms-block">
             <div class="cms-block-head">
-              <span class="mono dim">01 / LOKALE VORSCHAU (NUR DIESER BROWSER)</span>
-              <h2 class="cms-block-title">Lokal speichern &amp; testen</h2>
+              <span class="mono dim">01 / LIVE-SPEICHER (FÜR ALLE BESUCHER)</span>
+              <h2 class="cms-block-title">Sofort live veröffentlichen</h2>
             </div>
             <p class="block-copy">
-              Speichert alle Änderungen lokal in diesem Browser (<code>zimmerstimmung_cms_v1</code>) für deine sofortige Vorschau. <strong>Hinweis:</strong> Für Besucher auf <code>zimmerstimmung.de</code> (und andere Geräte) müssen Änderungen anschließend über <strong>GitHub Live-Publish (03)</strong> oder <strong>data.js Export (02)</strong> veröffentlicht werden.
+              Änderungen werden direkt über die sichere Netlify-Brücke gespeichert und sind <strong>sofort auf allen Geräten weltweit</strong> auf <code>zimmerstimmung.de</code> sichtbar — ganz ohne GitHub-Account oder Token.
             </p>
             <div id="storageStats" class="mono dim storage-stat-line">Speicherverbrauch: —</div>
-            <div id="saveSyncDetails" class="mono dim sync-meta-line">Status: Noch nicht lokal gespeichert</div>
+            <div id="saveSyncDetails" class="mono dim sync-meta-line">Status: —</div>
+            <div id="apiStatusBox" class="gh-status mono" hidden></div>
             <div class="btn-row">
-              <button id="publishSaveBtn" class="action-btn" type="button">Lokal speichern (Vorschau)</button>
+              <button id="publishSaveBtn" class="action-btn" type="button">Jetzt live speichern →</button>
               <a href="index.html" target="_blank" rel="noopener noreferrer" class="action-btn ghost preview-link">Website ansehen ↗</a>
             </div>
           </div>
@@ -555,14 +556,14 @@
             </div>
           </div>
 
-          <!-- 3. Direct GitHub Publish -->
+          <!-- 3. Optional Direct GitHub Publish (Backup) -->
           <div class="cms-block full-span">
             <div class="cms-block-head">
-              <span class="mono dim">03 / GITHUB PAGES AUTO-DEPLOY</span>
-              <h2 class="cms-block-title">Direkt auf GitHub veröffentlichen (GitHub API)</h2>
+              <span class="mono dim">03 / OPTIONAL · GITHUB REPO BACKUP</span>
+              <h2 class="cms-block-title">Optional: Direkt in GitHub-Repository schreiben</h2>
             </div>
             <p class="block-copy">
-              Aktualisiert <code>data.js</code> direkt über die GitHub REST API (<code>PUT /repos/{owner}/{repo}/contents/data.js</code>). Nach dem Commit baut GitHub Pages die Live-Website in ca. 30–60 Sekunden automatisch neu.
+              Für den normalen Alltag nicht nötig (01 speichert bereits live für alle). Optional kannst du hier <code>data.js</code> als festes Backup direkt ins GitHub-Repo committen.
             </p>
 
             <form id="githubPublishForm" class="form-grid">
@@ -617,7 +618,7 @@
               <h2 class="cms-block-title">Admin-Zugangscode ändern</h2>
             </div>
             <p class="block-copy">
-              Der Zugangscode wird ausschließlich als gesalzener SHA-256-Hash gespeichert (niemals im Klartext). Änderungen gelten sofort lokal und werden beim nächsten GitHub-Publish / <code>data.js</code>-Export auf alle Geräte übernommen.
+              Der Zugangscode wird ausschließlich als gesalzener SHA-256-Hash gespeichert (niemals im Klartext). Änderungen gelten sofort auf dem Live-Server für alle Geräte.
             </p>
 
             <form id="changePinForm" class="form-grid single" autocomplete="off">
@@ -750,7 +751,7 @@
   <!-- Toast Notification -->
   <div id="adminToast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=20261206b"></script>
-  <script src="admin.js?v=20261206b"></script>
+  <script src="data.js?v=20261208"></script>
+  <script src="admin.js?v=20261208"></script>
 </body>
 </html>
